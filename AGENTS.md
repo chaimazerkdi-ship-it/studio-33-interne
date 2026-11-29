@@ -214,6 +214,21 @@ Chaque fonction vérifie qui l'appelle :
 - Pas d'abonnement payant à une API d'IA ; les messages WhatsApp (`wa.me`)
   sont préparés, jamais envoyés automatiquement.
 
+## Postes de travail (agent Windows) — écrit le 29/11/2026, PAS ENCORE EN SERVICE
+- `poste/agent/` (Go, zéro dépendance) → `poste/S33-Poste.exe` ; construire et
+  tester : `sh poste/construire.sh`. Notice : `poste/LISEZ-MOI.md`. Plan
+  d'ensemble : `docs/faisabilite-et-architecture.md`.
+- La migration `20261129_postes_de_travail.sql` et la fonction `agent-poste`
+  (à déployer sans vérification de JWT) attendent l'accord de Chaima et
+  l'information écrite des collaboratrices (`docs/information-collaboratrices.md`).
+- Tables `postes`, `poste_activite`, `poste_fichiers`, `poste_fichiers_versions` :
+  écrites par `agent-poste` seule ; lecture admin/co-admin, et chacune ses
+  propres lignes. Dans l'app, lire `postes` en nommant les colonnes (pas `*` :
+  les empreintes de jeton ne sont pas lisibles).
+- L'agent ne lit ni clavier ni écran, ne nomme aucun programme hors liste
+  (« autre »), ne modifie aucun fichier. Ne pas ajouter de collecte sans
+  mettre à jour la note d'information.
+
 ## Vérifications avant publication
 - Syntaxe de chaque bloc `<script>` de `index.html` et de `sw.js`.
 - Après la mise en ligne : l'action GitHub Pages est verte, et le fichier

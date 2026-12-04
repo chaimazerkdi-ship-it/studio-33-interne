@@ -1106,6 +1106,28 @@
   }
   .proj-card:hover { border-color: var(--border2); transform: translateY(-1px); }
   .proj-card.pinned { border-left: 2px solid var(--gold); }
+  /* Projet pro bono (honoraires a 0 MAD) : carte rose doux (demande du
+     04/12/2026). Les liserés « épinglé » et « santé » restent visibles. */
+  :root {
+    --bono-bg: #fff5f8; --bono-bord: #f4b6c9; --bono-bord2: #e68aa8;
+    --bono-cover: #fde7ef; --bono-tag-bg: #fde7ef; --bono-tag: #b4436c;
+  }
+  html.dark {
+    --bono-bg: #1d1418; --bono-bord: #5c2a3c; --bono-bord2: #8a3d58;
+    --bono-cover: #2a1820; --bono-tag-bg: #3a1d29; --bono-tag: #f4a5c0;
+  }
+  .proj-card.pro-bono { background: var(--bono-bg); border-color: var(--bono-bord); }
+  .proj-card.pro-bono:hover { border-color: var(--bono-bord2); }
+  .proj-card.pro-bono .proj-card-cover { background: var(--bono-cover); }
+  .proj-card.pro-bono.pinned { border-left-color: var(--gold); }
+  .proj-card.pro-bono.health-warning { border-left-color: var(--yellow); }
+  .proj-card.pro-bono.health-critical { border-left-color: var(--red); }
+  .proj-bono-tag {
+    display: inline-flex; align-items: center; gap: 3px; vertical-align: middle;
+    font-size: 9px; letter-spacing: .06em; font-weight: 700; color: var(--bono-tag);
+    background: var(--bono-tag-bg); padding: 2px 7px; border-radius: 99px;
+  }
+  .proj-bono-tag .mi { font-size: 11px; }
   /* Photo du projet (sa 3D de couverture, sinon ses initiales), comme dans
      l'ecran Plus */
   .proj-card-cover {
@@ -3374,7 +3396,7 @@
 // ═══ VERSION DE L'APP + DÉTECTION DE MISE À JOUR ═══
 // Le numéro de version est visible sur l'écran de connexion ; quand une
 // nouvelle version est publiée, une barre « Recharger » apparaît.
-const S33_BUILD = '2026-11-25.2 — Commentaires des rapports en rouge a confirmer';
+const S33_BUILD = '2026-12-04.1 — Projets pro bono en rose';
 (function() {
   const tag = document.getElementById('s33-build-tag');
   if (tag) tag.textContent = 'Version ' + S33_BUILD;
@@ -8468,8 +8490,14 @@ async function _s33CouvertureEnvoyer(projectId, file) {
   if (typeof renderProjectDetailPage === 'function') renderProjectDetailPage();
 }
 
+// Projet pro bono : honoraires a 0 MAD ou pas saisis (choix de Chaima, 04/12/2026)
+function s33EstProBono(p) {
+  return !(parseFloat(p && p.budget) > 0);
+}
+
 function makeProjectCard(p, small) {
   const client = db.clients.find(c => c.id === p.clientId);
+  const proBono = s33EstProBono(p);
   const done = p.tasks.filter(t => isTaskDone(t)).length;
   const total = p.tasks.length;
   const progress = total > 0 ? Math.round(done/total*100) : 0;
@@ -8488,10 +8516,10 @@ function makeProjectCard(p, small) {
   const coverId = parseInt(p.cover_media_id, 10);
   const cover = `<div class="proj-card-cover"><span class="proj-card-ini">${escHTML(typeof _s33NavInitiales === 'function' ? _s33NavInitiales(p.name) : String(p.name || '?').slice(0, 2).toUpperCase())}</span>${coverId > 0 ? `<img alt="" data-cover="${coverId}">` : ''}</div>`;
 
-  return `<div class="proj-card ${p.pinned ? 'pinned' : ''} ${p.archived ? 'archived' : ''} ${healthClass}" onclick="openProjectDetail(${p.id})" style="${p.archived ? 'opacity:0.72;' : ''}">
+  return `<div class="proj-card ${p.pinned ? 'pinned' : ''} ${p.archived ? 'archived' : ''} ${proBono ? 'pro-bono' : ''} ${healthClass}" onclick="openProjectDetail(${p.id})" style="${p.archived ? 'opacity:0.72;' : ''}">
     ${cover}
     <div class="proj-card-top">
-      <div class="proj-card-name">${escHTML(p.name)}${p.archived ? ' <span style="font-size:9px;letter-spacing:.06em;color:#7c5cbf;font-weight:700;background:#f0ebff;padding:2px 7px;border-radius:99px;vertical-align:middle;">ARCHIVÉ</span>' : ''}</div>
+      <div class="proj-card-name">${escHTML(p.name)}${proBono ? ' <span class="proj-bono-tag"><span class="mi">volunteer_activism</span>PRO BONO</span>' : ''}${p.archived ? ' <span style="font-size:9px;letter-spacing:.06em;color:#7c5cbf;font-weight:700;background:#f0ebff;padding:2px 7px;border-radius:99px;vertical-align:middle;">ARCHIVÉ</span>' : ''}</div>
       <div style="display:flex;gap:4px;align-items:center;">
         ${!p.archived ? `<button class="pin-btn ${p.pinned?'active':''}" onclick="event.stopPropagation();togglePin(${p.id})" title="${p.pinned?'Désépingler':'Épingler'}"><span class="mi mi-sm">push_pin</span></button>` : ''}
       </div>

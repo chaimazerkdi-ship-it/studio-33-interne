@@ -129,6 +129,10 @@ ligne), sans framework ni étape de compilation.
   revoir » n'est pas confirmé (« Plus tard » seulement après un échec
   réseau). Seule l'autrice écrit ces colonnes ; un nouveau commentaire de
   Chaima vide `avis_lu_le`.
+- **Projet pro bono** (04/12/2026) : honoraires (`projects.budget`) à 0 MAD
+  ou non saisis → `s33EstProBono(p)` ; sa carte dans Projets est rose doux
+  (classe `pro-bono`, étiquette « PRO BONO », couleurs `--bono-*`, aussi en
+  mode nuit). Aucune colonne en base.
 - **Heures travaillées** : `s33HeuresFusionnees()` — le chrono et le rapport du
   même jour décrivent le même travail ; on garde le plus grand des deux, on
   n'additionne jamais.

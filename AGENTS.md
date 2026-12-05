@@ -152,6 +152,12 @@ ligne), sans framework ni étape de compilation.
 - **Session** : « Rester connectée » garde le seul jeton de renouvellement
   (`s33_session`), jamais le mot de passe ; `logout()` l'efface.
 - Journaux techniques : vidés chaque nuit après 7 jours (`s33_purger_journaux`).
+  `cron.job_run_details` et `net._http_response` appartiennent à Supabase :
+  supprimer des lignes ne rend pas la place, seul `truncate` la rend (fait le
+  05/12/2026 : base de 168 Mo à 38 Mo, après le courriel « Disk IO Budget »).
+- **Serveur Supabase** : le plus petit (offre gratuite, 0,5 Go de mémoire).
+  Pas de tâche planifiée qui réveille une fonction serveur chaque minute pour
+  rien : la condition se vérifie en SQL dans la commande cron.
 
 ## Droits de l'équipe
 - Chaque personne voit des **sections** (réglées par l'admin dans l'onglet
@@ -201,6 +207,12 @@ Chaque fonction vérifie qui l'appelle :
 - `facture-client` : public, lecture seule ; un jeton (`invoices.share_token`)
   → la facture (sans identifiant ni téléphone), le client, le projet et le
   cachet du cabinet.
+- `send-reminders` (v2, 05/12/2026) : rappels des événements du calendrier.
+  La tâche cron `send-reminders-every-minute` (lundi au samedi, 8 h–20 h au
+  Maroc) ne l'appelle que si `s33_rappels_dus()` renvoie un événement ;
+  l'heure du rappel est calculée à l'heure du Maroc (`Africa/Casablanca`).
+  L'événement est réservé (`reminder_sent_at`) avant l'envoi : pas de
+  doublon. Push + notification dans l'app (`link_page: 'calendar'`).
 - `lien-court` : public, lecture seule ; un code de 10 à 12 lettres et
   chiffres → le lien complet si un seul jeton commence par ce code (pour
   `espace` : jeton d'un projet ou d'un client) ; pour un

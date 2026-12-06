@@ -2893,8 +2893,10 @@
   .ai-float-input::placeholder { color: var(--text-faint); }
 
   @media (max-width: 767px) {
-    .ai-fab { bottom: 72px; }
-    .ai-float-wrap { bottom: 136px; right: 12px; left: 12px; width: auto; }
+    /* Au-dessus de la barre du bas, qui grandit de la barre d'accueil de
+       l'iPhone (safe-area) : avant, le bouton etait coupe derriere elle */
+    .ai-fab { bottom: calc(72px + env(safe-area-inset-bottom, 0px)); right: 12px; }
+    .ai-float-wrap { bottom: calc(136px + env(safe-area-inset-bottom, 0px)); right: 12px; left: 12px; width: auto; }
     .ai-input-wrap { padding: 12px 16px 20px; }
     .ai-messages { padding: 20px 16px; }
     .ai-page-header { padding: 20px 16px; }
@@ -3396,7 +3398,7 @@
 // ═══ VERSION DE L'APP + DÉTECTION DE MISE À JOUR ═══
 // Le numéro de version est visible sur l'écran de connexion ; quand une
 // nouvelle version est publiée, une barre « Recharger » apparaît.
-const S33_BUILD = '2026-12-06.1 — Samia branchee sur Groq';
+const S33_BUILD = '2026-12-06.2 — Bouton Samia au-dessus de la barre du bas';
 (function() {
   const tag = document.getElementById('s33-build-tag');
   if (tag) tag.textContent = 'Version ' + S33_BUILD;

@@ -3398,7 +3398,7 @@
 // ═══ VERSION DE L'APP + DÉTECTION DE MISE À JOUR ═══
 // Le numéro de version est visible sur l'écran de connexion ; quand une
 // nouvelle version est publiée, une barre « Recharger » apparaît.
-const S33_BUILD = '2026-12-06.2 — Bouton Samia au-dessus de la barre du bas';
+const S33_BUILD = '2026-12-06.3 — Annonce a l ouverture Samia est de retour';
 (function() {
   const tag = document.getElementById('s33-build-tag');
   if (tag) tag.textContent = 'Version ' + S33_BUILD;
@@ -16197,6 +16197,56 @@ async function loadNotifications() {
   db.notifications = data || [];
   renderNotifBell();
   checkDeadlineNotifications();
+  setTimeout(() => { try { s33AnnonceAuDemarrage(0); } catch (_) {} }, 1500);
+}
+
+// ── ANNONCE A L'OUVERTURE (06/12/2026) ──
+// Une notification de type « annonce » pas encore lue s'ouvre en grand a la
+// connexion (ex. « Samia est de retour », demande de Chaima), une seule fois :
+// les deux boutons la marquent lue. Elle attend que les autres fenetres
+// (notifications, rapport, avis) soient fermees.
+let _s33AnnonceEnCours = false;
+function s33AnnonceAuDemarrage(essai) {
+  if (!currentUser || _s33AnnonceEnCours || document.getElementById('s33-annonce')) return;
+  const n = (db.notifications || []).find(x => x && !x.read && x.type === 'annonce');
+  if (!n) return;
+  const occupe = document.getElementById('s33-push-gate') || document.querySelector('.modal-overlay.open');
+  if (occupe) {
+    if ((essai || 0) < 60) setTimeout(() => s33AnnonceAuDemarrage((essai || 0) + 1), 3000);
+    return;
+  }
+  _s33AnnonceEnCours = true;
+  const titre = String(n.title || '').replace(/^<span class="mi mi-sm">[a-z_]+<\/span>\s*/, '');
+  const icone = (String(n.title || '').match(/^<span class="mi mi-sm">([a-z_]+)<\/span>/) || [])[1] || 'campaign';
+  const page = _notifCle(n.link_page);
+  const libelle = page === 'ai' ? 'Parler à Samia' : 'Voir';
+  const ov = document.createElement('div');
+  ov.className = 'modal-overlay open';
+  ov.id = 's33-annonce';
+  ov.style.zIndex = '2050';
+  ov.innerHTML = '<div class="modal" style="max-width:420px;text-align:center;" onclick="event.stopPropagation()">' +
+    '<div style="width:64px;height:64px;border-radius:50%;background:var(--gold);color:#fff;display:flex;align-items:center;justify-content:center;margin:4px auto 14px;box-shadow:0 6px 20px rgba(249,115,22,.3);">' +
+      '<span class="mi" style="font-size:32px;">' + icone + '</span></div>' +
+    '<div style="font-size:19px;font-weight:700;color:var(--text);margin-bottom:8px;">' + escHTML(titre) + '</div>' +
+    (n.body ? '<div style="font-size:14px;color:var(--text-dim);line-height:1.55;margin-bottom:18px;">' + escHTML(n.body) + '</div>' : '') +
+    '<div style="display:flex;flex-direction:column;gap:8px;">' +
+      (page ? '<button class="btn btn-gold" style="justify-content:center;" onclick="s33AnnonceFermer(' + Number(n.id) + ', true)">' + libelle + '</button>' : '') +
+      '<button class="btn btn-ghost" style="justify-content:center;" onclick="s33AnnonceFermer(' + Number(n.id) + ', false)">' + (page ? 'Plus tard' : 'Compris') + '</button>' +
+    '</div></div>';
+  document.body.appendChild(ov);
+}
+async function s33AnnonceFermer(id, ouvrir) {
+  const n = (db.notifications || []).find(x => Number(x.id) === Number(id));
+  const ov = document.getElementById('s33-annonce');
+  if (ov) ov.remove();
+  _s33AnnonceEnCours = false;
+  if (n) { n.read = true; renderNotifBell(); }
+  try { await sbUpdate('notifications', id, { read: true }); } catch (_) {}
+  if (ouvrir && n && n.link_page) {
+    try { navigate(_notifCle(n.link_page)); } catch (_) {}
+  }
+  // Une autre annonce en attente ?
+  setTimeout(() => { try { s33AnnonceAuDemarrage(0); } catch (_) {} }, 600);
 }
 
 function renderNotifBell() {

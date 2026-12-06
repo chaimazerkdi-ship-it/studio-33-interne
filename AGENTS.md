@@ -133,6 +133,11 @@ ligne), sans framework ni étape de compilation.
   ou non saisis → `s33EstProBono(p)` ; sa carte dans Projets est rose doux
   (classe `pro-bono`, étiquette « PRO BONO », couleurs `--bono-*`, aussi en
   mode nuit). Aucune colonne en base.
+- **Annonce à l'ouverture** (06/12/2026) : une notification `type: 'annonce'`
+  non lue s'ouvre en grand à la connexion (`s33AnnonceAuDemarrage`), une seule
+  fois : « Parler à Samia » / « Voir » (selon `link_page`) ou « Plus tard » la
+  marquent lue. Elle attend que les autres fenêtres soient fermées. Pour
+  prévenir quelqu'un : insérer une notification `annonce` pour son `user_id`.
 - **Heures travaillées** : `s33HeuresFusionnees()` — le chrono et le rapport du
   même jour décrivent le même travail ; on garde le plus grand des deux, on
   n'additionne jamais.

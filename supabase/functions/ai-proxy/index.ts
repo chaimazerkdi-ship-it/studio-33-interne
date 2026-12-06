@@ -10,29 +10,48 @@
 // retire par Groq, on essaie le suivant de la liste. Une photo part vers un
 // modele qui sait lire les images.
 //
-// La cle Groq est un secret de la fonction (`GROQ_KEY`), saisi par Chaima dans
-// le tableau de bord Supabase. Elle n'est jamais dans le code.
+// La cle Groq n'est jamais dans le code : secret de la fonction `GROQ_KEY`
+// s'il existe, sinon la ligne `groq` du coffre `s33_cles_internes` (table
+// fermee a tous sauf au serveur ; choix de Chaima, 06/12/2026).
 //
 // GET ?verif=1 (sans session) : dit seulement si la cle est en place et
-// quels modeles de la liste Groq propose (aucun secret, aucun message envoye).
+// quels modeles Groq propose (aucun secret, aucun message envoye).
 
 const SUPABASE_URL = Deno.env.get('SUPABASE_URL') ?? '';
 const ANON_KEY = Deno.env.get('SUPABASE_ANON_KEY') ?? Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '';
-const GROQ_KEY = Deno.env.get('GROQ_KEY') ?? '';
+const SERVICE_KEY = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '';
+
+// Cle Groq : secret de la fonction, sinon le coffre (gardee 10 minutes)
+let _cle = { v: '', t: 0 };
+async function cleGroq(): Promise<string> {
+  const env = Deno.env.get('GROQ_KEY') ?? '';
+  if (env) return env;
+  if (_cle.v && Date.now() - _cle.t < 10 * 60 * 1000) return _cle.v;
+  try {
+    const r = await fetch(`${SUPABASE_URL}/rest/v1/s33_cles_internes?nom=eq.groq&select=valeur&limit=1`, {
+      headers: { 'apikey': SERVICE_KEY, 'Authorization': `Bearer ${SERVICE_KEY}` },
+    });
+    if (r.ok) {
+      const rows = await r.json();
+      const v = Array.isArray(rows) && rows[0] && typeof rows[0].valeur === 'string' ? rows[0].valeur.trim() : '';
+      _cle = { v, t: v ? Date.now() : 0 };
+    }
+  } catch (_) { /* pas de cle : Samia le dit */ }
+  return _cle.v;
+}
 
 const URL_GROQ = 'https://api.groq.com/openai/v1';
 
-// Dans l'ordre de preference
+// Dans l'ordre de preference. Modeles proposes par Groq le 06/12/2026
+// (verifies par ?verif=1 et un essai en francais) ; chacun a sa limite
+// gratuite (8 000 jetons par minute, 1 000 demandes par jour).
 const MODELES_TEXTE = [
   'openai/gpt-oss-120b',
-  'meta-llama/llama-4-scout-17b-16e-instruct',
-  'llama-3.3-70b-versatile',
+  'qwen/qwen3.8-27b',
   'openai/gpt-oss-20b',
-  'llama-3.1-8b-instant',
 ];
 const MODELES_IMAGE = [
-  'meta-llama/llama-4-scout-17b-16e-instruct',
-  'meta-llama/llama-4-maverick-17b-128e-instruct',
+  'qwen/qwen3.8-27b',
 ];
 
 const JETONS_MAX = 3000;
@@ -105,6 +124,7 @@ Deno.serve(async (req: Request) => {
   // Verification de la cle (pour l'equipe technique)
   if (req.method === 'GET') {
     if (new URL(req.url).searchParams.get('verif') !== '1') return json({ error: 'Méthode refusée' }, 405);
+    const GROQ_KEY = await cleGroq();
     if (!GROQ_KEY) return json({ cle: false });
     try {
       const r = await fetch(`${URL_GROQ}/models`, { headers: { 'Authorization': `Bearer ${GROQ_KEY}` } });
@@ -115,6 +135,7 @@ Deno.serve(async (req: Request) => {
         cle: true, acceptee: true,
         texte: MODELES_TEXTE.filter((m) => dispo.has(m)),
         image: MODELES_IMAGE.filter((m) => dispo.has(m)),
+        tous: [...dispo].sort(),
       });
     } catch (_) {
       return json({ cle: true, acceptee: false, status: 0 });
@@ -125,6 +146,7 @@ Deno.serve(async (req: Request) => {
 
   // 401 : l'app renouvelle alors la session et reessaie une fois
   if (!(await connectee(req))) return json({ error: 'Session expirée. Reconnectez-vous.' }, 401);
+  const GROQ_KEY = await cleGroq();
   if (!GROQ_KEY) return json({ error: 'Samia n\'est pas encore branchée (clé Groq à ajouter dans Supabase).' }, 503);
 
   try {

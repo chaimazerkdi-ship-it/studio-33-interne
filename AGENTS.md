@@ -178,8 +178,19 @@ ligne), sans framework ni étape de compilation.
 ## Fonctions serveur
 Chaque fonction vérifie qui l'appelle :
 - `admin-users` : admin connectée uniquement.
-- `ai-proxy` (Samia) : membre connecté ; modèle et longueur imposés par le
-  serveur ; clé OpenRouter dans le secret `OPENROUTER_KEY`.
+- `ai-proxy` (Samia, 05/12/2026) : membre connecté ; IA **gratuite Groq**
+  (secret `GROQ_KEY`, saisi par Chaima ; plus d'OpenRouter payant). Le serveur
+  choisit le modèle : liste essayée dans l'ordre (texte : gpt-oss-120b,
+  llama-4-scout, … ; photo : llama-4-scout, llama-4-maverick) ; on passe au
+  suivant si l'un est saturé (limite gratuite), trop petit ou retiré.
+  `GET ?verif=1` (sans session) : clé en place ? modèles disponibles ?
+- **Samia — ce qu'elle sait** : un résumé calculé par l'app
+  (`_s33SamiaResume`, `_s33SamiaAgenda`, `_s33SamiaExtras` pour les échéances
+  d'honoraires et les réserves), jamais des listes brutes coupées : l'offre
+  gratuite limite la taille par minute (environ 8 000 jetons pour le meilleur
+  modèle). L'équipe n'a jamais les finances. Les 12 derniers messages
+  seulement ; une photo est réduite à 1 600 px. La réponse s'affiche
+  échappée (`formatMsg`).
 - `send-push` : membre connecté ou autre fonction serveur ; le lien de la
   notification reste sur le site.
 - `devis-sign`, `pv-sign` : la signature doit être une vraie image base64.

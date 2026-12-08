@@ -428,6 +428,13 @@
     overflow-y: auto;
   }
 
+  /* Acces limite (stagiaire, 08/12/2026) : seulement Mon Rapport, Messagerie,
+     Concours / Appels d'offres et Mes taches (S33_PAGES_LIMITEES) */
+  body.s33-limite .sidebar .nav-item[onclick*="avigate('"]:not([onclick*="'rapport'"]):not([onclick*="'messagerie'"]):not([onclick*="'concours'"]):not([onclick*="'taches'"]),
+  body.s33-limite [id^="mnav-"][onclick*="avigate('"]:not([onclick*="'rapport'"]):not([onclick*="'messagerie'"]):not([onclick*="'concours'"]):not([onclick*="'taches'"]),
+  body.s33-limite [onclick*="openGlobalSearch"], body.s33-limite [onclick*="openTrash"], body.s33-limite [onclick*="s33ExportBackup"],
+  body.s33-limite .s33-nav-search, body.s33-limite #s33-nav-projets-sec,
+  body.s33-limite #mnav-add, body.s33-limite #ai-fab, body.s33-limite #mnav-more-backup { display: none !important; }
   .nav-section {
     margin-bottom: 8px;
   }
@@ -3398,7 +3405,7 @@
 // ═══ VERSION DE L'APP + DÉTECTION DE MISE À JOUR ═══
 // Le numéro de version est visible sur l'écran de connexion ; quand une
 // nouvelle version est publiée, une barre « Recharger » apparaît.
-const S33_BUILD = '2026-12-06.3 — Annonce a l ouverture Samia est de retour';
+const S33_BUILD = '2026-12-08.1 — Acces limite pour une stagiaire';
 (function() {
   const tag = document.getElementById('s33-build-tag');
   if (tag) tag.textContent = 'Version ' + S33_BUILD;
@@ -7238,6 +7245,7 @@ async function s33EntrerDansApp(resolvedUser) {
     preloadLogo();
     renderAll();
     updateUIForUser();
+    if (s33AccesLimite()) navigate('rapport');
     checkDailyReport();
     loadNotifications();
     // Rapports saisis hors-ligne : afficher l'indicateur et tenter la synchro
@@ -7457,6 +7465,8 @@ function navigate(page) {
     toast('Cette page ne fait pas partie de vos accès');
     page = 'dashboard';
   }
+  // Acces limite (stagiaire) : toute autre page mene a Mon Rapport
+  if (currentUser && s33AccesLimite() && !S33_PAGES_LIMITEES.includes(page)) page = 'rapport';
 
   document.querySelectorAll('.page').forEach(p => p.classList.remove('active'));
   document.querySelectorAll('.nav-item').forEach(n => n.classList.remove('active'));
@@ -7857,6 +7867,26 @@ function s33PeutVoir(key) {
   return sec[key] === true;
 }
 function s33ScPeutVoir(key) { return s33PeutVoir(key); }
+
+// ── ACCES LIMITE (stagiaire, 08/12/2026) ──
+// permissions.acces_limite (case « Stagiaire : acces limite » de Profil ->
+// Equipe) : seulement ces pages. Le CSS (body.s33-limite) cache les autres
+// entrees des menus ; la base refuse aussi le reste (s33_acces_limite(),
+// politiques s33_limite_*).
+const S33_PAGES_LIMITEES = ['rapport', 'messagerie', 'concours', 'taches'];
+function s33AccesLimite() {
+  return !!(currentUser && currentUser.role !== 'admin' && (currentUser.permissions || {}).acces_limite === true);
+}
+function s33AppliquerAccesLimite() {
+  const limite = s33AccesLimite();
+  document.body.classList.toggle('s33-limite', limite);
+  // Rubriques du menu devenues vides : cachees (et rendues sinon)
+  document.querySelectorAll('.sidebar .nav-section').forEach(sec => {
+    if (!limite) { if (sec.dataset.s33Limite) { sec.style.display = ''; delete sec.dataset.s33Limite; } return; }
+    const visibles = [...sec.querySelectorAll('.nav-item')].some(it => getComputedStyle(it).display !== 'none');
+    if (!visibles && sec.style.display !== 'none') { sec.style.display = 'none'; sec.dataset.s33Limite = '1'; }
+  });
+}
 
 // Pages reservees, et la section qui y donne acces
 const S33_PAGES_RESERVEES = {
@@ -14817,6 +14847,7 @@ let _gsActiveIdx = -1;
 let _gsFlatItems = [];
 
 function openGlobalSearch() {
+  if (s33AccesLimite()) return;   // stagiaire : pas de recherche dans tout le cabinet
   const ov = document.getElementById('gsearch-overlay');
   ov.classList.add('open');
   const inp = document.getElementById('gsearch-input');
@@ -22493,6 +22524,10 @@ function updateUIForUser() {
   // Mes Tâches visible for all
   _setVis(['nav-taches','mnav-taches'], true);
 
+  // Acces limite (stagiaire)
+  s33AppliquerAccesLimite();
+  setTimeout(s33AppliquerAccesLimite, 1500);
+
   // Co-admin gets can_assign automatically
   if (isCoAdmin && currentUser.permissions) {
     currentUser.permissions.can_assign = true;
@@ -23765,7 +23800,7 @@ function renderPPEquipe() {
       <div style="flex-shrink:0;">${avatarHTML(m.user_id, 40)}</div>
       <div style="flex:1;overflow:hidden;">
         <div style="font-size:13px;font-weight:600;color:var(--text);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${escHTML(m.display_name || m.username)}</div>
-        <div style="font-size:11px;color:var(--text-dim);">${escHTML(m.job_title || '')} ${m.role === 'admin' ? '<span style="background:var(--gold);color:#fff;padding:1px 7px;border-radius:99px;font-size:10px;font-weight:700;">Admin</span>' : ''}</div>
+        <div style="font-size:11px;color:var(--text-dim);">${escHTML(m.job_title || '')} ${(m.role !== 'admin' && m.permissions?.acces_limite === true) ? '<span style="background:#e0f2fe;color:#0369a1;padding:1px 7px;border-radius:99px;font-size:10px;font-weight:700;">Stagiaire</span> ' : ''}${m.role === 'admin' ? '<span style="background:var(--gold);color:#fff;padding:1px 7px;border-radius:99px;font-size:10px;font-weight:700;">Admin</span>' : ''}</div>
       </div>
       <button onclick="toggleMemberEdit(${m.id})" title="Modifier" style="background:none;border:none;cursor:pointer;color:var(--text-dim);font-size:15px;padding:4px;"><span class="mi mi-sm">edit</span></button>
       <button onclick="deleteMember(${m.id})" title="Supprimer" style="background:none;border:none;cursor:pointer;color:var(--red,#e53);font-size:15px;padding:4px;"><span class="mi mi-sm">delete</span></button>
@@ -23793,6 +23828,11 @@ function renderPPEquipe() {
       <div class="pp-form-row">
         <label class="pp-label">Permissions</label>
         <div style="margin-top:4px;">
+          <label style="display:flex;align-items:flex-start;gap:8px;padding:6px 0;cursor:pointer;border-bottom:1px solid var(--border);margin-bottom:8px;padding-bottom:10px;">
+            <input type="checkbox" id="me-perm-limite-${m.id}" ${(m.permissions?.acces_limite === true) ? 'checked' : ''} onchange="onLimiteToggle(${m.id}, this.checked)">
+            <span><strong>Stagiaire : accès limité</strong> — seulement Mon Rapport, Messagerie, Concours / Appels d'offres et Mes tâches</span>
+          </label>
+          <div id="me-perm-autres-${m.id}" style="${(m.permissions?.acces_limite === true) ? 'opacity:.4;pointer-events:none;' : ''}">
           <label style="display:flex;align-items:flex-start;gap:8px;padding:6px 0;cursor:pointer;border-bottom:1px solid var(--border);margin-bottom:8px;padding-bottom:10px;">
             <input type="checkbox" id="me-perm-coadmin-${m.id}" ${(m.permissions?.is_co_admin) ? 'checked' : ''} onchange="onCoAdminToggle(${m.id}, this.checked)">
             <span><strong>Co-administrateur</strong> — accès étendu à toutes les sections <em style="font-size:10px;color:var(--text-faint);">(reste visible comme membre)</em></span>
@@ -23826,6 +23866,7 @@ function renderPPEquipe() {
               <span style="font-size:12px;">${label}</span>
             </label>`;
           }).join('')}
+          </div>
         </div>
       </div>
       <div class="pp-form-row">
@@ -23873,6 +23914,10 @@ function renderPPEquipe() {
           <option value="admin">Administrateur</option>
         </select>
       </div>
+      <label style="display:flex;align-items:flex-start;gap:8px;margin:2px 0 12px;cursor:pointer;">
+        <input type="checkbox" id="nm-stagiaire" style="margin-top:2px;">
+        <span style="font-size:12px;color:var(--text);"><strong>Stagiaire : accès limité</strong> — seulement Mon Rapport, Messagerie, Concours / Appels d'offres et Mes tâches</span>
+      </label>
       <div style="display:flex;gap:8px;margin-top:4px;">
         <button onclick="saveNewMember()" class="btn btn-gold" style="flex:1;">Créer le membre</button>
         <button onclick="document.getElementById('pp-add-member-form').style.display='none'" class="btn btn-outline" style="flex:1;">Annuler</button>
@@ -23950,6 +23995,19 @@ function onCoAdminToggle(id, checked) {
   savePermissionToggle(id);
 }
 
+// Case « Stagiaire : acces limite » : les autres droits sont decoches et grises
+function onLimiteToggle(id, on) {
+  const autres = document.getElementById(`me-perm-autres-${id}`);
+  if (autres) autres.style.cssText = on ? 'opacity:.4;pointer-events:none;' : '';
+  if (on) {
+    ['coadmin', 'assign'].forEach(k => { const el = document.getElementById(`me-perm-${k}-${id}`); if (el) el.checked = false; });
+    ['equipe','finance','invoices','devis','clients','contacts','administratif','mediatheque','library'].forEach(k => {
+      const el = document.getElementById(`me-sec-${k}-${id}`); if (el) el.checked = false;
+    });
+  }
+  savePermissionToggle(id);
+}
+
 async function savePermissionToggle(id) {
   const tm = (db.teamMembers || []).find(m => m.id === id);
   if (!tm) return;
@@ -23960,7 +24018,11 @@ async function savePermissionToggle(id) {
     const el = document.getElementById(`me-sec-${s}-${id}`);
     if (el) sections[s] = el.checked;
   });
-  const newPerms = { is_co_admin: isCoAdmin, can_assign: canAssign, sections };
+  // Stagiaire : acces limite, rien d'autre (sections, co-admin, assignation)
+  const limite = document.getElementById(`me-perm-limite-${id}`)?.checked === true;
+  const newPerms = limite
+    ? { acces_limite: true, is_co_admin: false, can_assign: false, sections: {} }
+    : { is_co_admin: isCoAdmin, can_assign: canAssign, sections };
   try {
     await sbFetch('team_members', 'PATCH', { permissions: newPerms }, `?id=eq.${id}`);
     const idx = (db.teamMembers || []).findIndex(m => m.id === id);
@@ -24002,7 +24064,9 @@ async function saveNewMember() {
   const displayName = (document.getElementById('nm-display-name')?.value || '').trim();
   const jobTitle    = (document.getElementById('nm-job-title')?.value    || '').trim();
   const password    = (document.getElementById('nm-password')?.value     || '').trim();
-  const role        = document.getElementById('nm-role')?.value || 'member';
+  const stagiaire   = document.getElementById('nm-stagiaire')?.checked === true;
+  // Une stagiaire est toujours « membre »
+  const role        = stagiaire ? 'member' : (document.getElementById('nm-role')?.value || 'member');
 
   if (!username || !displayName || !password) {
     toast('Identifiant, nom et mot de passe sont obligatoires'); return;
@@ -24024,7 +24088,9 @@ async function saveNewMember() {
       email: `${username}@studio33.ma`,
       job_title: jobTitle,
       role: role,
-      permissions: { can_assign: false, can_create_invoice: false, can_see_finance: false },
+      permissions: stagiaire
+        ? { acces_limite: true, is_co_admin: false, can_assign: false, sections: {} }
+        : { can_assign: false, can_create_invoice: false, can_see_finance: false },
       active: true
     });
 

@@ -174,6 +174,16 @@ ligne), sans framework ni étape de compilation.
   charges/entrées → `finance`, documents administratifs → `administratif`,
   salaires → admin et co-admins (`s33_is_admin()`), suppression définitive
   de factures, devis, projets, clients → admin seule (`s33_admin_principale()`).
+- **Accès limité (stagiaire)** (08/12/2026) : `permissions.acces_limite = true`
+  (case « Stagiaire : accès limité » de Profil → Équipe, à la création ou à la
+  modification ; les autres droits sont alors vides). App : `s33AccesLimite()`,
+  pages `S33_PAGES_LIMITEES` (rapport, messagerie, concours, taches), le reste
+  mène à Mon Rapport (`navigate`), menus cachés par `body.s33-limite` (CSS),
+  pas de Samia ni de recherche. Base : `s33_acces_limite()` et politiques
+  restrictives `s33_limite_*` (clients, contacts, prospects, documents,
+  matériaux, PV, agenda, portail… et `storage.objects`). Elle garde les
+  projets (nom dans son rapport et ses tâches). **Toute nouvelle table de
+  données métier reçoit aussi sa politique `s33_limite_<table>`.**
 - `team_members` : seule l'admin change rôles, droits et comptes (déclencheur
   `s33_garde_equipe`) ; chacune peut changer son nom et son poste ; `<` `>`
   refusés dans un nom.

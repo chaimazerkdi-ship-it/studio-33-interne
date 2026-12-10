@@ -8590,6 +8590,8 @@ const PROJECT_TYPES = ['Villa','Résidence','Commercial','Hôtel','Bien-être','
 // bas de la page, repliés : ils ne prennent plus la place des autres.
 //  - R+1 / R+2 : le nom du projet contient « R+1 » ou « R+2 » et rien de plus
 //    haut (un « lotissement en R+2 et R+3 » reste dans la liste principale) ;
+//    une villa reste en haut, même en R+1 (choix de Chaima, 10/12/2026) :
+//    type « Villa », ou le mot « villa » dans le nom ;
 //  - Intérieur : le type du projet est « Intérieur ».
 // Un projet épinglé reste en haut. Avec un filtre, une recherche ou dans les
 // archives, tout reste à plat : on voit ce qu'on cherche.
@@ -8600,6 +8602,7 @@ const S33_PROJ_GROUPES = [
 function s33GroupeProjet(p) {
   if (!p) return null;
   if ((p.type || '') === 'Intérieur') return 'interieur';
+  if ((p.type || '') === 'Villa' || /(^|[^a-zà-ÿ])villa/i.test(String(p.name || ''))) return null;
   const niveaux = [];
   String(p.name || '').replace(/(?:^|[^a-z0-9])r\s*\+\s*(\d{1,2})(?!\d)/gi, function(_, n) { niveaux.push(parseInt(n, 10)); return ''; });
   if (niveaux.length && Math.max.apply(null, niveaux) <= 2) return 'r12';
@@ -43412,7 +43415,7 @@ window.openVisitReport = function(pid) {
       { t: 'p', x: 'Le bouton « Plus » ouvre la liste complète : Mon Rapport, Mes chantiers, Réunions clients, Panneau chantier, Générateurs, Outils du cabinet, Messagerie, Signalements, Notifications, Mon profil, et ce Guide.' },
       { t: 'warn', x: '« Mon Rapport » n’est pas dans la barre du bas. Passe par Plus → Mon Rapport, ou par le raccourci « Écrire mon rapport » sur le Dashboard.' },
       { t: 'p', x: 'Le Dashboard commence par une rangée « Actions rapides » : ce sont les raccourcis les plus utiles au quotidien (Mes chantiers, Écrire mon rapport, Ajouter au calendrier, Signaler un problème).' },
-      { t: 'p', x: 'Dans Projets, les petits immeubles (nom avec « R+1 » ou « R+2 ») et les projets de type « Intérieur » sont réunis en bas de la page, dans deux groupes repliés. Touche un groupe pour l’ouvrir. Une recherche ou un filtre montre tous les projets ensemble.' }
+      { t: 'p', x: 'Dans Projets, les petits immeubles (nom avec « R+1 » ou « R+2 », hors villas) et les projets de type « Intérieur » sont réunis en bas de la page, dans deux groupes repliés. Touche un groupe pour l’ouvrir. Une recherche ou un filtre montre tous les projets ensemble.' }
     ] },
 
     { id: 'rapport', icon: 'assignment', part: 1, title: 'Le rapport journalier', blocks: [

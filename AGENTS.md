@@ -188,7 +188,9 @@ ligne), sans framework ni étape de compilation.
   (`S33_PROJ_GROUPES`, `s33GroupeProjet(p)`, rendu par
   `s33ProjGroupesHTML()` dans `#proj-groupes`) : `r12` = le nom contient
   « R+1 » ou « R+2 » et rien de plus haut (un « lotissement en R+2 et R+3 »
-  reste en haut) ; `interieur` = type « Intérieur » (`PROJECT_TYPES`). Un
+  reste en haut), **sauf les villas**, qui restent en haut même en R+1 (choix
+  de Chaima : type « Villa », ou le mot « villa » dans le nom) ; `interieur` =
+  type « Intérieur » (`PROJECT_TYPES`). Un
   projet épinglé reste en haut. Avec un filtre, une recherche ou dans les
   archives, tout reste à plat (`s33ProjGrouper()`). Les groupes ouverts sont
   retenus sur l'appareil (`s33_proj_groupes`). Aucune colonne en base.

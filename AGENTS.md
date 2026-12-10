@@ -293,12 +293,20 @@ Chaque fonction vérifie qui l'appelle :
   Maroc ; toutes les 5 minutes depuis le 10/12/2026, le nom n'a pas changé :
   un rappel peut arriver jusqu'à 5 minutes après l'heure) ne l'appelle que si
   `s33_rappels_dus()` renvoie un événement.
-  **À corriger** (constaté le 10/12/2026, demandé à Chaima) : la fonction
-  calcule l'heure avec `Africa/Casablanca`, que la base croit encore à UTC+1 :
-  un rappel partirait une heure trop tôt (aucun rappel envoyé depuis le
-  05/12, aucun à venir ce jour-là).
+  La fonction calcule l'heure avec `Africa/Casablanca`, que la base croit
+  encore à UTC+1 : un rappel part une heure plus tôt que prévu. Chaima a
+  choisi de **ne pas y toucher** (10/12/2026) : ne pas corriger sans le lui
+  redemander.
   L'événement est réservé (`reminder_sent_at`) avant l'envoi : pas de
   doublon. Push + notification dans l'app (`link_page: 'calendar'`).
+- `rappel-rapports` : rappels du rapport du jour (17 h et 20 h) et de la
+  veille (9 h 30), du lundi au samedi, aux collaboratrices qui ne l'ont pas
+  rempli. Tâches cron `rappel-rapport-matin` (`30 9`), `rappel-rapport-17h`
+  (`0 17`) et `rappel-rapport-20h` (`0 20`), en UTC = heure du Maroc ;
+  remises à ces heures le 10/12/2026 (choix de Chaima : depuis le changement
+  d'heure de septembre elles passaient une heure plus tôt). On change un
+  horaire par `cron.alter_job(jobid, schedule := '…')`, sans recopier la
+  commande (elle contient une clé de garde).
 - `lien-court` : public, lecture seule ; un code de 10 à 12 lettres et
   chiffres → le lien complet si un seul jeton commence par ce code (pour
   `espace` : jeton d'un projet ou d'un client) ; pour un

@@ -3407,7 +3407,7 @@
 // ═══ VERSION DE L'APP + DÉTECTION DE MISE À JOUR ═══
 // Le numéro de version est visible sur l'écran de connexion ; quand une
 // nouvelle version est publiée, une barre « Recharger » apparaît.
-const S33_BUILD = '2026-12-10.1 — Ouverture plus legere et serveur muet annonce';
+const S33_BUILD = '2026-12-10.2 — Ouverture en une seule vague';
 (function() {
   const tag = document.getElementById('s33-build-tag');
   if (tag) tag.textContent = 'Version ' + S33_BUILD;
@@ -6233,22 +6233,30 @@ function s33WriteFailToast(table) {
   try { toast('Enregistrement non abouti — vérifiez votre connexion et réessayez'); } catch(_) {}
 }
 
-// ── Lectures : 6 a la fois ───────────────────────────────────────────
-// A l'ouverture, l'app lancait une trentaine de lectures d'un coup. Le serveur
-// n'en traite que 10 a la fois : les autres attendaient, puis echouaient
-// (« Timed out acquiring connection from connection pool », 9 decembre 2026).
+// ── Lectures : toutes ensemble si le serveur va bien, 6 a la fois sinon ──
+// Le 9 decembre 2026, sur un serveur a bout, la trentaine de lectures de
+// l'ouverture attendait puis echouait (« Timed out acquiring connection from
+// connection pool » : il n'en traite que 10 a la fois).
+// Mais chaque demande coute surtout son aller-retour sur le reseau (0,1 a
+// 0,4 s mesures le 10/12) : sur un serveur en forme, les envoyer par petits
+// groupes rallonge l'ouverture pour rien. Donc :
+// - serveur en forme : jusqu'a 24 lectures a la fois (l'ouverture part d'un coup) ;
+// - une lecture echoue ou met plus de 4 secondes : 6 a la fois pendant une minute.
 // Les ecritures ne passent pas par cette file.
-const S33_LECTURES_MAX = 6;
+const S33_LECTURES_MAX = 24;
+const S33_LECTURES_PRUDENT = 6;
+let _s33PrudentJusqua = 0;
+function _s33Prudence() { _s33PrudentJusqua = Date.now() + 60000; }
+function _s33LectMax() { return Date.now() < _s33PrudentJusqua ? S33_LECTURES_PRUDENT : S33_LECTURES_MAX; }
 let _s33LectActives = 0;
 const _s33LectFile = [];
 function _s33LectEntrer() {
-  if (_s33LectActives < S33_LECTURES_MAX) { _s33LectActives++; return Promise.resolve(); }
+  if (!_s33LectFile.length && _s33LectActives < _s33LectMax()) { _s33LectActives++; return Promise.resolve(); }
   return new Promise(suite => _s33LectFile.push(suite));
 }
 function _s33LectSortir() {
-  const suite = _s33LectFile.shift();
-  if (suite) suite();          // la place passe directement a la lecture suivante
-  else _s33LectActives--;
+  _s33LectActives--;
+  while (_s33LectFile.length && _s33LectActives < _s33LectMax()) { _s33LectActives++; _s33LectFile.shift()(); }
 }
 
 // ── Coupe-circuit : on n'insiste pas sur un serveur a terre ──────────
@@ -6261,6 +6269,7 @@ let _s33DernierEchecLe = 0;
 function _s33ServeurEchec(table) {
   const t = Date.now();
   _s33DernierEchecLe = t;
+  _s33Prudence();              // le serveur peine : 6 lectures a la fois pendant une minute
   _s33Pannes = _s33Pannes.filter(p => t - p.t < 30000);
   _s33Pannes.push({ t, table });
   if (_s33Pannes.length >= 4 && new Set(_s33Pannes.map(p => p.table)).size >= 2) {
@@ -6277,8 +6286,11 @@ function _s33EstPanne(status, texte) {
   return status >= 502 || status === 429 || (status === 500 && /57014|PGRST00|timeout/i.test(texte || ''));
 }
 
-async function sbFetch(table, method='GET', body=null, query='', throwOnError=false) {
-  if (method !== 'GET') return _s33SbFetch(table, method, body, query, throwOnError);
+// opts (lectures) : { compter: true } demande aussi le nombre total de lignes
+// (Prefer: count=exact) ; il revient dans opts.total (null si le serveur ne
+// le donne pas).
+async function sbFetch(table, method='GET', body=null, query='', throwOnError=false, opts=null) {
+  if (method !== 'GET') return _s33SbFetch(table, method, body, query, throwOnError, opts);
   const muet = () => {
     if (throwOnError) throw new Error(`Timeout: ${table} (serveur muet)`);
     return [];
@@ -6289,7 +6301,7 @@ async function sbFetch(table, method='GET', body=null, query='', throwOnError=fa
   try {
     if (s33ServeurCoupe()) return muet();   // le serveur est tombe pendant l'attente
     partie = true;
-    return await _s33SbFetch(table, method, body, query, throwOnError);
+    return await _s33SbFetch(table, method, body, query, throwOnError, opts);
   } finally {
     // Apres un echec du serveur, la place n'est rendue qu'un instant plus
     // tard : les lectures tombees en meme temps ont le temps d'etre comptees,
@@ -6300,7 +6312,7 @@ async function sbFetch(table, method='GET', body=null, query='', throwOnError=fa
   }
 }
 
-async function _s33SbFetch(table, method, body, query, throwOnError) {
+async function _s33SbFetch(table, method, body, query, throwOnError, opts) {
   const url = `${SUPABASE_URL}/rest/v1/${table}${query}`;
   // Jeton expire (telephone sorti de veille) : on le renouvelle une fois avant
   // d'envoyer, au lieu de laisser chaque demande revenir en 401.
@@ -6317,7 +6329,8 @@ async function _s33SbFetch(table, method, body, query, throwOnError) {
   const delai = Math.min(120000, 12000 + Math.round((bodyStr ? bodyStr.length : 0) / (1024 * 1024) * 10000));
   const controller = new AbortController();
   let timeoutId = setTimeout(() => controller.abort(), delai);
-  const prefer = method === 'POST' ? 'return=representation' : 'return=minimal';
+  const compter = method === 'GET' && !!(opts && opts.compter);
+  const prefer = method === 'POST' ? 'return=representation' : (compter ? 'count=exact' : 'return=minimal');
   const buildOpts = (token) => ({
     method,
     signal: controller.signal,
@@ -6330,8 +6343,10 @@ async function _s33SbFetch(table, method, body, query, throwOnError) {
     ...(bodyStr ? { body: bodyStr } : {})
   });
   let erreurHttp = false;
+  const depart = Date.now();
   try {
     let res = await fetch(url, buildOpts(authToken));
+    if (Date.now() - depart > 4000) _s33Prudence();   // reponse tres lente : on allege
     if (res.status === 401 && supabaseRefreshToken) {
       clearTimeout(timeoutId);              // l'attente du renouvellement ne compte pas
       const refreshed = await refreshSupabaseToken();
@@ -6353,6 +6368,11 @@ async function _s33SbFetch(table, method, body, query, throwOnError) {
       return (method === 'GET' || prefer === 'return=representation') ? [] : false;
     }
     _s33ServeurOk();
+    if (compter) {
+      // « 0-999/1634 » → 1634 ; « */0 » → 0 ; « 0-999/* » (pas de total) → null
+      const cr = /\/(\d+)\s*$/.exec(res.headers.get('content-range') || '');
+      opts.total = cr ? parseInt(cr[1], 10) : null;
+    }
     if (method === 'GET' || prefer === 'return=representation') return await res.json();
     return true;
   } catch(e) {
@@ -6395,23 +6415,65 @@ async function sbGet(table, query='') { return sbFetch(table, 'GET', null, query
 // reste donc correct quelle que soit la valeur du plafond, ou s'il n'y en a pas.
 // La requete doit porter un tri stable (ex. &order=id) pour ne ni sauter ni
 // repeter de lignes.
-async function sbGetAll(table, query = '', pageSize = 1000, strict = false) {
+//
+// 10/12/2026 — les pages se demandaient l'une apres l'autre, plus une page
+// vide pour constater la fin : 3 demandes a la suite pour 1 634 documents,
+// soit 4 des 8 secondes d'une ouverture ce jour-la. Maintenant :
+// - la premiere page demande aussi le nombre total de lignes : on sait quelles
+//   pages restent, on les demande ensemble, et plus de page vide ;
+// - « pagesPrevues » (nombre de pages vu la derniere fois) : ces pages partent
+//   en meme temps que la premiere.
+// Sans total (en-tete absent) : comme avant, page apres page jusqu'a une vide.
+// Une page en erreur apres des pages reussies donnerait une liste tronquee
+// sans le dire : on remonte l'erreur plutot que de mentir. « strict » : meme
+// la premiere page ratee remonte (loadDB garde alors les donnees qu'il avait,
+// au lieu d'une liste vide).
+async function sbGetAll(table, query = '', pageSize = 1000, strict = false, pagesPrevues = 1) {
   const sep = query.indexOf('?') === -1 ? '?' : '&';
-  const out = [];
-  let offset = 0;
-  for (let garde = 0; garde < 200; garde++) {
-    let page;
-    try {
-      page = await sbFetch(table, 'GET', null, query + sep + 'limit=' + pageSize + '&offset=' + offset, true);
-    } catch(e) {
-      // Une page en erreur apres des pages reussies donnerait une liste
-      // tronquee sans le dire : on remonte l'erreur plutot que de mentir.
-      // « strict » : meme la premiere page ratee remonte (loadDB garde alors
-      // les donnees qu'il avait, au lieu d'une liste vide).
-      if (out.length || strict) throw e;
-      return [];
+  const lire = (offset, opts) => sbFetch(table, 'GET', null, query + sep + 'limit=' + pageSize + '&offset=' + offset, true, opts || null);
+  const liste = v => Array.isArray(v) ? v : [];
+
+  // 1. La premiere page (avec le total) et les pages prevues, ensemble
+  const infos = { compter: true };
+  const nb = Math.max(1, Math.min(parseInt(pagesPrevues, 10) || 1, 20));
+  const envois = [];
+  for (let i = 0; i < nb; i++) envois.push(lire(i * pageSize, i === 0 ? infos : null));
+  const recus = await Promise.allSettled(envois);
+  if (recus[0].status === 'rejected') {
+    if (strict) throw recus[0].reason;
+    return [];
+  }
+  const premiere = liste(recus[0].value);
+  const pas = premiere.length;            // taille reelle d'une page (plafond du serveur)
+  if (pas === 0) return [];
+  // Les pages demandees d'avance ne servent que si la premiere est pleine :
+  // sinon le plafond du serveur est plus bas que prevu et leurs decalages ne
+  // se suivent pas. On les ignore alors (meme en erreur).
+  const pages = new Map([[0, premiere]]);
+  if (pas === pageSize) {
+    for (let i = 1; i < nb; i++) {
+      if (recus[i].status === 'fulfilled') pages.set(i * pageSize, liste(recus[i].value));
     }
-    if (!Array.isArray(page) || page.length === 0) break;
+  }
+  const total = (typeof infos.total === 'number' && infos.total >= 0) ? infos.total : null;
+
+  // 2. Total connu : les pages qui manquent, toutes ensemble
+  if (total !== null) {
+    const manquantes = [];
+    for (let off = pas; off < total; off += pas) if (!pages.has(off)) manquantes.push(off);
+    const suite = await Promise.all(manquantes.map(off => lire(off)));   // un echec remonte
+    manquantes.forEach((off, i) => pages.set(off, liste(suite[i])));
+    const out = [];
+    for (let off = 0; off < total; off += pas) out.push.apply(out, pages.get(off) || []);
+    return out;
+  }
+
+  // 3. Total inconnu : page apres page, jusqu'a une page vide
+  const out = premiere.slice();
+  let offset = pas;
+  for (let garde = 0; garde < 200; garde++) {
+    const page = pages.has(offset) ? pages.get(offset) : liste(await lire(offset));
+    if (page.length === 0) break;
     out.push.apply(out, page);
     offset += page.length;
   }
@@ -6962,6 +7024,11 @@ async function loadDB() {
     // Lectures « strictes » : un echec leve une erreur au lieu de renvoyer une
     // liste vide, qu'on ne pourrait pas distinguer d'une table vraiment vide.
     const lire = (table, query) => sbFetch(table, 'GET', null, query || '', true);
+    // Documents : nombre de pages vu au dernier chargement (sur cet appareil),
+    // pour les demander ensemble au lieu de l'une apres l'autre
+    let _nMedia = (db.media || []).length;
+    if (!_nMedia) { try { _nMedia = parseInt(localStorage.getItem('s33_n_media') || '0', 10) || 0; } catch(_) {} }
+    const _pagesMedia = Math.max(1, Math.ceil(_nMedia / 1000));
     const _settled = await Promise.allSettled([
       lire('clients', '?deleted_at=is.null&order=id'),
       lire('projects', '?deleted_at=is.null&order=id'),
@@ -6970,7 +7037,7 @@ async function loadDB() {
       lire('devis', '?deleted_at=is.null&order=id'),
       lire('charges', '?order=id'),
       lire('entrees', '?order=id'),
-      sbGetAll('media', '?deleted_at=is.null&select=id,name,project_id,type,is_pdf,is_project_doc,is_general,added_at,added_by,mime,url,file_path,folder,category,doc_type,size,year,client_visible&order=id', 1000, true),
+      sbGetAll('media', '?deleted_at=is.null&select=id,name,project_id,type,is_pdf,is_project_doc,is_general,added_at,added_by,mime,url,file_path,folder,category,doc_type,size,year,client_visible&order=id', 1000, true, _pagesMedia),
       lire('app_config'),
       lire('user_tasks', '?order=created_at'),
       lire('daily_reports', '?order=submitted_at.desc'),
@@ -7033,7 +7100,10 @@ async function loadDB() {
     }));
     if (charges) db.charges = charges;
     if (entrees) db.entrees = entrees.map(e => ({...e, clientId: e.client_id}));
-    if (media) db.media = media.map(m => ({...m, isPDF: m.is_pdf, isGeneral: m.is_general, addedAt: m.added_at, projectId: m.project_id}));
+    if (media) {
+      db.media = media.map(m => ({...m, isPDF: m.is_pdf, isGeneral: m.is_general, addedAt: m.added_at, projectId: m.project_id}));
+      try { localStorage.setItem('s33_n_media', String(media.length)); } catch(_) {}
+    }
     if (userTasks) db.userTasks = userTasks.map(t => ({...t, userId: t.user_id}));
     if (dailyReports) db.dailyReports = dailyReports;
     if (conges) db.conges = conges;
@@ -27899,12 +27969,15 @@ setInterval(() => {
   const _origLoadDB = window.loadDB;
   if (typeof _origLoadDB === 'function') {
     window.loadDB = async function() {
+      // Demande lancee en meme temps que les autres (avant : apres elles, une
+      // attente de plus a chaque chargement). Lecture stricte : un echec garde
+      // les prospects deja connus, au lieu de vider la liste et son cache.
+      const enCours = sbFetch('prospects', 'GET', null, '?order=created_at.desc', true).then(rows => ({ rows }), e => ({ e }));
       const r = await _origLoadDB.apply(this, arguments);
-      try {
-        const prospects = await sbGet('prospects', '?order=created_at.desc');
-        if (Array.isArray(prospects)) { db.prospects = prospects; persistLocal(); }
-      } catch(e) {
-        console.warn('Prospects table absent — cache local utilisé.');
+      const lu = await enCours;
+      if (Array.isArray(lu.rows)) { db.prospects = lu.rows; persistLocal(); }
+      else {
+        console.warn('Prospects non lus — cache local utilisé.', lu.e);
         loadLocalIfNeeded();
       }
       applyRoleVisibility();
@@ -28787,19 +28860,20 @@ setInterval(() => {
   const _origLoadDB = window.loadDB;
   if (typeof _origLoadDB === 'function') {
     window.loadDB = async function() {
+      // throwOnError : un échec réseau LÈVE une erreur au lieu de renvoyer []
+      // — sbGet renvoie [] en cas de panne, indistinguable d'une table vide,
+      // et le seed dupliquait alors les modèles à chaque coupure.
+      // Demande lancee en meme temps que les autres (avant : apres elles, une
+      // attente de plus a chaque chargement).
+      const enCours = sbFetch('project_templates', 'GET', null, '?order=id', true).then(rows => ({ rows }), e => ({ e }));
       const r = await _origLoadDB.apply(this, arguments);
       if (!db.projectTemplates) db.projectTemplates = [];
-      try {
-        // throwOnError : un échec réseau LÈVE une erreur au lieu de renvoyer []
-        // — sbGet renvoie [] en cas de panne, indistinguable d'une table vide,
-        // et le seed dupliquait alors les modèles à chaque coupure.
-        const rows = await sbFetch('project_templates', 'GET', null, '?order=id', true);
-        if (Array.isArray(rows)) {
-          db.projectTemplates = rows; persistLocalTpl();
-          // Semer les modèles par défaut UNIQUEMENT si la table a réellement répondu vide
-          await seedDefaultsIfEmpty();
-        }
-      } catch(e) {
+      const lu = await enCours;
+      if (Array.isArray(lu.rows)) {
+        db.projectTemplates = lu.rows; persistLocalTpl();
+        // Semer les modèles par défaut UNIQUEMENT si la table a réellement répondu vide
+        try { await seedDefaultsIfEmpty(); } catch(e) { console.warn('modeles par defaut non semes', e); }
+      } else {
         console.warn('project_templates injoignable — cache local utilisé, aucun seed.');
         loadLocalTpl();
       }

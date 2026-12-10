@@ -54,8 +54,13 @@ ligne), sans framework ni étape de compilation.
   `sbUpdate('projects', id, { tasks })` directement : une relecture ratée
   effaçait toutes les tâches du projet.
 - **Dates du jour** : `s33Aujourdhui()` / `s33DateLocale(d)` (heure du
-  téléphone). `toISOString().slice(0, 10)` donne la veille entre minuit et
-  1 h au Maroc.
+  téléphone). `toISOString().slice(0, 10)` donne la date en temps universel :
+  fausse autour de minuit dès que le pays n'est pas à UTC+0.
+- **Heure du Maroc** : GMT (UTC+0) toute l'année depuis le 20/09/2026 (base
+  de fuseaux 2026e ; avant : UTC+1). Ne jamais supposer « UTC+1 ». La base
+  (Postgres 17.6) a une table de fuseaux plus ancienne : `at time zone
+  'Africa/Casablanca'` y donne encore UTC+1. Les horaires des tâches cron
+  sont en UTC, donc à l'heure du Maroc aujourd'hui.
 - Un enregistrement raté ne s'annonce jamais « ajouté » ou « sauvegardé
   localement » : on le dit, et on garde la saisie pour réessayer.
 - **Numéros de facture et de devis** : toujours `await s33NumeroSuivant('facture' | 'devis')`
@@ -163,8 +168,9 @@ ligne), sans framework ni étape de compilation.
 - **Serveur Supabase** : offre **Pro** (vérifié le 10/12/2026 ; l'écrire
   « gratuite » était une erreur). La taille du serveur ne suit pas l'offre
   toute seule : restée la plus petite (« Nano », 0,5 Go de mémoire) après le
-  passage en Pro ; elle se change à la main dans « Compute and Disk » (par
-  Chaima : le serveur redémarre). Pas de tâche planifiée qui réveille une
+  passage en Pro, elle répondait en 1 à 2 secondes par demande. Chaima l'a
+  passée à « Micro » (1 Go) le 10/12/2026 dans « Compute and Disk » (une
+  minute d'arrêt). Pas de tâche planifiée qui réveille une
   fonction serveur chaque minute pour rien : la condition se vérifie en SQL
   dans la commande cron.
 - **Ouverture et serveur muet** (10/12/2026, après le blocage du serveur des
@@ -176,11 +182,22 @@ ligne), sans framework ni étape de compilation.
   - **Renouvellement du jeton** : `refreshSupabaseToken()` est partagé par
     tous les appels (un seul à la fois) ; `sbFetch` renouvelle un jeton expiré
     avant d'envoyer.
-  - **Lectures** (`sbFetch` en GET) : 6 à la fois (`S33_LECTURES_MAX`) et
-    coupe-circuit (`s33ServeurCoupe()` : 4 échecs du serveur en 30 s sur au
-    moins 2 tables → les lectures échouent tout de suite pendant 15 s). Les
-    écritures ne passent pas par la file. Toute lecture passe par `sbFetch` /
-    `sbGet` / `sbGetAll`, pas par un `fetch` direct.
+  - **Lectures** (`sbFetch` en GET) : jusqu'à 24 à la fois quand le serveur
+    répond bien (`S33_LECTURES_MAX` : l'ouverture part d'un coup, chaque
+    demande coûtant surtout son aller-retour réseau), 6 à la fois pendant une
+    minute dès qu'une lecture échoue ou met plus de 4 s
+    (`S33_LECTURES_PRUDENT`) ; coupe-circuit (`s33ServeurCoupe()` : 4 échecs
+    du serveur en 30 s sur au moins 2 tables → les lectures échouent tout de
+    suite pendant 15 s). Les écritures ne passent pas par la file. Toute
+    lecture passe par `sbFetch` / `sbGet` / `sbGetAll`, pas par un `fetch`
+    direct.
+  - **Pas de demandes l'une après l'autre à l'ouverture** : ce qui peut partir
+    ensemble part ensemble. `sbGetAll` demande le nombre total de lignes avec
+    la première page (`Prefer: count=exact` → `opts.total`), puis les pages
+    manquantes ensemble, sans page vide ; `pagesPrevues` (documents :
+    `s33_n_media`, retenu sur l'appareil) les fait partir avec la première.
+    Les prospects et les modèles de projet partent en même temps que
+    `loadDB()` (lectures strictes : un échec garde la liste).
   - **`loadDB()`** : une table qui ne répond pas **garde ses données** (jamais
     de liste vide à la place) ; résultat dans `window._s33ChargementOk` ;
     rien de lu au premier chargement → écran `s33EcranServeurMuet()` avec
@@ -272,11 +289,14 @@ Chaque fonction vérifie qui l'appelle :
   → la facture (sans identifiant ni téléphone), le client, le projet et le
   cachet du cabinet.
 - `send-reminders` (v2, 05/12/2026) : rappels des événements du calendrier.
-  La tâche cron `send-reminders-every-minute` (lundi au samedi, 8 h–20 h au
+  La tâche cron `send-reminders-every-minute` (lundi au samedi, 7 h–19 h au
   Maroc ; toutes les 5 minutes depuis le 10/12/2026, le nom n'a pas changé :
   un rappel peut arriver jusqu'à 5 minutes après l'heure) ne l'appelle que si
-  `s33_rappels_dus()` renvoie un événement ;
-  l'heure du rappel est calculée à l'heure du Maroc (`Africa/Casablanca`).
+  `s33_rappels_dus()` renvoie un événement.
+  **À corriger** (constaté le 10/12/2026, demandé à Chaima) : la fonction
+  calcule l'heure avec `Africa/Casablanca`, que la base croit encore à UTC+1 :
+  un rappel partirait une heure trop tôt (aucun rappel envoyé depuis le
+  05/12, aucun à venir ce jour-là).
   L'événement est réservé (`reminder_sent_at`) avant l'envoi : pas de
   doublon. Push + notification dans l'app (`link_page: 'calendar'`).
 - `lien-court` : public, lecture seule ; un code de 10 à 12 lettres et

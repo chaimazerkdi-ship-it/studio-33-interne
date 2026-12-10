@@ -1115,6 +1115,29 @@
   }
   .proj-card:hover { border-color: var(--border2); transform: translateY(-1px); }
   .proj-card.pinned { border-left: 2px solid var(--gold); }
+  /* Groupes de la page Projets (R+1 / R+2, intérieur) : réunis en bas, repliés */
+  .proj-groupe { margin-top: 14px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface); overflow: hidden; }
+  .proj-groupe-tete { display: flex; align-items: center; gap: 10px; width: 100%; padding: 14px 16px; background: none; border: none; cursor: pointer; font-family: inherit; color: var(--text); text-align: left; }
+  .proj-groupe-tete > .mi:first-child { font-size: 20px; color: var(--gold); }
+  .proj-groupe-titre { font-size: 13px; font-weight: 700; flex: 1; min-width: 0; }
+  .proj-groupe-n { font-size: 11px; font-weight: 700; color: var(--text-dim); background: var(--surface2); border-radius: 99px; padding: 2px 10px; }
+  .proj-groupe-chevron { font-size: 20px; color: var(--text-faint); transition: transform .2s; }
+  .proj-groupe.ouvert .proj-groupe-chevron { transform: rotate(180deg); }
+  .proj-groupe-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; padding: 2px 14px 16px; }
+  /* Absences (page Équipe) */
+  .abs-form { display: flex; flex-wrap: wrap; gap: 10px; align-items: flex-end; margin-bottom: 14px; }
+  .abs-form label { display: flex; flex-direction: column; gap: 5px; font-size: 11px; font-weight: 600; color: var(--text-dim); flex: 1; min-width: 130px; }
+  .abs-form select, .abs-form input { background: var(--surface2); border: 1px solid var(--border); color: var(--text); padding: 9px 11px; font-size: 13px; border-radius: var(--radius-sm); font-family: inherit; width: 100%; box-sizing: border-box; }
+  .abs-ligne { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 10px; padding: 9px 0; border-top: 1px solid var(--surface2); font-size: 12.5px; color: var(--text); }
+  .abs-ligne .abs-jours { font-weight: 700; white-space: nowrap; }
+  .abs-ligne .abs-motif { color: var(--text-dim); flex: 1 1 120px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .abs-suppr { background: none; border: none; cursor: pointer; color: var(--text-faint); padding: 4px; border-radius: 6px; display: flex; margin-left: auto; }
+  /* Page Équipe : avec cinq onglets, la rangée passe sur deux lignes au lieu de sortir de l'écran */
+  #equipe-tabs { flex-wrap: wrap; }
+  @media (max-width: 767px) {
+    .abs-ligne .abs-motif { order: 9; flex: 1 1 100%; white-space: normal; overflow-wrap: anywhere; padding-left: 26px; }
+    .abs-ligne .abs-motif:empty { display: none; }
+  }
   /* Projet pro bono (honoraires a 0 MAD) : carte rose doux (demande du
      04/12/2026). Les liserés « épinglé » et « santé » restent visibles. */
   :root {
@@ -1992,14 +2015,15 @@
     /* Grilles projets (styles inline en repeat(3,1fr)) :
        DEUX projets par ligne sur telephone — on voit 4 a 6 projets d'un coup
        au lieu de 2. Les cartes sont donc compactees en consequence. */
-    #proj-pinned-grid, #proj-cards-grid {
+    #proj-pinned-grid, #proj-cards-grid, .proj-groupe-grid {
       grid-template-columns: repeat(2, 1fr) !important;
       gap: 10px !important;
     }
-    #proj-pinned-grid .proj-card, #proj-cards-grid .proj-card { padding: 12px 11px; }
-    #proj-pinned-grid .proj-card-cover, #proj-cards-grid .proj-card-cover { height: 78px; margin: -12px -11px 10px; }
-    #proj-pinned-grid .proj-card-ini, #proj-cards-grid .proj-card-ini { font-size: 25px; }
-    #proj-pinned-grid .proj-card-name, #proj-cards-grid .proj-card-name {
+    .proj-groupe-grid { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; padding: 2px 10px 12px; }
+    #proj-pinned-grid .proj-card, #proj-cards-grid .proj-card, .proj-groupe-grid .proj-card { padding: 12px 11px; }
+    #proj-pinned-grid .proj-card-cover, #proj-cards-grid .proj-card-cover, .proj-groupe-grid .proj-card-cover { height: 78px; margin: -12px -11px 10px; }
+    #proj-pinned-grid .proj-card-ini, #proj-cards-grid .proj-card-ini, .proj-groupe-grid .proj-card-ini { font-size: 25px; }
+    #proj-pinned-grid .proj-card-name, #proj-cards-grid .proj-card-name, .proj-groupe-grid .proj-card-name {
       font-size: 12.5px;
       line-height: 1.3;
       display: -webkit-box;
@@ -2007,15 +2031,15 @@
       -webkit-box-orient: vertical;
       overflow: hidden;
     }
-    #proj-pinned-grid .proj-card-client, #proj-cards-grid .proj-card-client {
+    #proj-pinned-grid .proj-card-client, #proj-cards-grid .proj-card-client, .proj-groupe-grid .proj-card-client {
       font-size: 10px;
       margin-bottom: 8px;
     }
-    #proj-pinned-grid .proj-card-top, #proj-cards-grid .proj-card-top { margin-bottom: 7px; }
-    #proj-pinned-grid .proj-card-meta, #proj-cards-grid .proj-card-meta { margin-bottom: 8px; }
-    #proj-pinned-grid .proj-card-footer, #proj-cards-grid .proj-card-footer { font-size: 10px; }
+    #proj-pinned-grid .proj-card-top, #proj-cards-grid .proj-card-top, .proj-groupe-grid .proj-card-top { margin-bottom: 7px; }
+    #proj-pinned-grid .proj-card-meta, #proj-cards-grid .proj-card-meta, .proj-groupe-grid .proj-card-meta { margin-bottom: 8px; }
+    #proj-pinned-grid .proj-card-footer, #proj-cards-grid .proj-card-footer, .proj-groupe-grid .proj-card-footer { font-size: 10px; }
     /* Le numero de Rokhass prend toute une ligne pour rien dans une demi-carte */
-    #proj-cards-grid .proj-card > div[style*="f0f4ff"] { display: none !important; }
+    #proj-cards-grid .proj-card > div[style*="f0f4ff"], .proj-groupe-grid .proj-card > div[style*="f0f4ff"] { display: none !important; }
 
     /* Modales : au-dessus de la barre de navigation (z-index 1000),
        sinon le bouton Enregistrer reste caché dessous */
@@ -3407,7 +3431,7 @@
 // ═══ VERSION DE L'APP + DÉTECTION DE MISE À JOUR ═══
 // Le numéro de version est visible sur l'écran de connexion ; quand une
 // nouvelle version est publiée, une barre « Recharger » apparaît.
-const S33_BUILD = '2026-12-10.4 — Noms proteges a l affichage';
+const S33_BUILD = '2026-12-10.5 — Projets regroupes, bouton Livre, absences';
 (function() {
   const tag = document.getElementById('s33-build-tag');
   if (tag) tag.textContent = 'Version ' + S33_BUILD;
@@ -3736,6 +3760,8 @@ const S33_BUILD = '2026-12-10.4 — Noms proteges a l affichage';
         <div id="proj-show-more-wrap" style="text-align:center;margin-top:20px;display:none;">
           <button class="btn btn-outline" onclick="toggleShowAll()" id="proj-show-more-btn">Voir tous les projets</button>
         </div>
+        <!-- R+1 / R+2 et projets d'intérieur : réunis ici, repliés -->
+        <div id="proj-groupes"></div>
       </div>
 
       <!-- KANBAN VIEW -->
@@ -5031,6 +5057,7 @@ const S33_BUILD = '2026-12-10.4 — Noms proteges a l affichage';
       <div id="equipe-tabs" style="display:none;margin-bottom:20px;gap:8px;">
         <button class="equipe-tab active" id="equipe-tab-reports" onclick="switchEquipeTab('reports')">Rapports journaliers</button>
         <button class="equipe-tab" id="equipe-tab-workload" onclick="switchEquipeTab('workload')">Charge d'équipe</button>
+        <button class="equipe-tab" id="equipe-tab-absences" onclick="switchEquipeTab('absences')" style="display:none;">Absences</button>
         <button class="equipe-tab" id="equipe-tab-photos" onclick="switchEquipeTab('photos')">Photos de l'équipe</button>
       </div>
       <!-- Photo tab (visible to all members for their own photo) -->
@@ -5370,6 +5397,7 @@ const S33_BUILD = '2026-12-10.4 — Noms proteges a l affichage';
           <option>Hôtel</option>
           <option>Bien-être</option>
           <option>Équipement</option>
+          <option>Intérieur</option>
           <option>Autre</option>
         </select>
       </div>
@@ -7994,7 +8022,7 @@ function renderProjectDetailPage() {
         </div>
       </div>
       <span class="badge ${phaseColors[p.phase]||'badge-dim'}">${escHTML(p.phase)}</span>
-      ${p.archived ? `<span style="padding:6px 14px;background:#f0f4ff;color:#4a6fa5;border-radius:var(--radius-pill);font-size:11px;font-weight:700;letter-spacing:.05em;"><span class="mi mi-sm">inventory_2</span> ARCHIVÉ</span>` : ''}
+      ${p.archived ? `<span style="padding:6px 14px;background:#f0f4ff;color:#4a6fa5;border-radius:var(--radius-pill);font-size:11px;font-weight:700;letter-spacing:.05em;"><span class="mi mi-sm">${s33ProjetEstLivre(p) ? 'task_alt' : 'inventory_2'}</span> ${s33ProjetEstLivre(p) ? 'LIVRÉ LE ' + new Date(p.livraison_date + 'T12:00:00').toLocaleDateString('fr-FR') : 'ARCHIVÉ'}</span>` : ''}
       <button onclick="s33PvNouveauPour(${p.id})" style="padding:9px 16px;background:var(--surface2);color:var(--text);border:1px solid var(--border);border-radius:var(--radius-pill);font-family:'Inter',system-ui,-apple-system,sans-serif;font-size:12px;font-weight:600;cursor:pointer;"><span class="mi">fact_check</span> PV de chantier</button>
       ${isAdmin ? `<button onclick="openClientPortalShare(${p.id})" style="padding:9px 16px;background:var(--surface2);color:var(--text);border:1px solid var(--border);border-radius:var(--radius-pill);font-family:'Inter',system-ui,-apple-system,sans-serif;font-size:12px;font-weight:600;cursor:pointer;"><span class="mi">share</span> Espace client</button>` : ''}
       ${isAdmin ? `<button onclick="s33ModeReunion(${p.id})" title="Affiche uniquement la vue client de ce projet — rien de confidentiel à l'écran" style="padding:9px 16px;background:var(--surface2);color:var(--text);border:1px solid var(--border);border-radius:var(--radius-pill);font-family:'Inter',system-ui,-apple-system,sans-serif;font-size:12px;font-weight:600;cursor:pointer;"><span class="mi">co_present</span> Mode réunion</button>` : ''}
@@ -8003,6 +8031,7 @@ function renderProjectDetailPage() {
         <button onclick="applyTemplateFromProject(${p.id})" style="padding:9px 16px;background:var(--gold);color:#fff;border:none;border-radius:var(--radius-pill);font-family:'Inter',system-ui,-apple-system,sans-serif;font-size:12px;font-weight:600;cursor:pointer;"><span class="mi">bolt</span> Template</button>
         <button onclick="s33CouvertureProjet(${p.id})" title="L'image qui represente ce projet dans l'ecran Plus" style="padding:9px 16px;background:var(--surface2);color:var(--text);border:1px solid var(--border);border-radius:var(--radius-pill);font-family:'Inter',system-ui,-apple-system,sans-serif;font-size:12px;font-weight:600;cursor:pointer;"><span class="mi">${p.cover_media_id ? 'image' : 'add_photo_alternate'}</span> 3D de couverture</button>
         <button onclick="editProject(${p.id})" style="padding:9px 16px;background:var(--surface2);color:var(--text);border:1px solid var(--border);border-radius:var(--radius-pill);font-family:'Inter',system-ui,-apple-system,sans-serif;font-size:12px;font-weight:600;cursor:pointer;"><span class="mi">edit</span> Éditer</button>
+        ${!p.archived ? `<button onclick="s33ProjetLivre(${p.id})" title="Le projet est livré : il part dans les archives" style="padding:9px 16px;background:#f0fff4;color:#1a7a3c;border:1px solid #a8d5b5;border-radius:var(--radius-pill);font-family:'Inter',system-ui,-apple-system,sans-serif;font-size:12px;font-weight:600;cursor:pointer;"><span class="mi">task_alt</span> Livré</button>` : ''}
         <button onclick="archiveProject(${p.id})" style="padding:9px 16px;background:${p.archived?'#f0fff4':'#f5f0ff'};color:${p.archived?'#27ae60':'#7c5cbf'};border:1px solid ${p.archived?'#a8d5b5':'#c9b8e8'};border-radius:var(--radius-pill);font-family:'Inter',system-ui,-apple-system,sans-serif;font-size:12px;font-weight:600;cursor:pointer;">${p.archived ? '<span class="mi">undo</span> Restaurer' : '<span class="mi">inventory_2</span> Archiver'}</button>
         <button onclick="deleteProject(${p.id})" style="padding:9px 16px;background:#fff0f0;color:#c0392b;border:1px solid #f5c6cb;border-radius:var(--radius-pill);font-family:'Inter',system-ui,-apple-system,sans-serif;font-size:12px;font-weight:600;cursor:pointer;"><span class="mi">delete</span> Supprimer</button>
       ` : ''}
@@ -8554,7 +8583,60 @@ let projSortOrder = 'recent';
 let showAllProjects = false;
 let showArchivedProjects = false;
 
-const PROJECT_TYPES = ['Villa','Résidence','Commercial','Hôtel','Bien-être','Équipement','Autre'];
+const PROJECT_TYPES = ['Villa','Résidence','Commercial','Hôtel','Bien-être','Équipement','Intérieur','Autre'];
+
+// ── Groupes de la page Projets (demande de Chaima, 10/12/2026) ──────────
+// Les petits immeubles (R+1, R+2) et les projets d'intérieur sont réunis en
+// bas de la page, repliés : ils ne prennent plus la place des autres.
+//  - R+1 / R+2 : le nom du projet contient « R+1 » ou « R+2 » et rien de plus
+//    haut (un « lotissement en R+2 et R+3 » reste dans la liste principale) ;
+//  - Intérieur : le type du projet est « Intérieur ».
+// Un projet épinglé reste en haut. Avec un filtre, une recherche ou dans les
+// archives, tout reste à plat : on voit ce qu'on cherche.
+const S33_PROJ_GROUPES = [
+  { cle: 'r12', titre: 'R+1 / R+2', icone: 'apartment' },
+  { cle: 'interieur', titre: 'Projets d’intérieur', icone: 'chair' }
+];
+function s33GroupeProjet(p) {
+  if (!p) return null;
+  if ((p.type || '') === 'Intérieur') return 'interieur';
+  const niveaux = [];
+  String(p.name || '').replace(/(?:^|[^a-z0-9])r\s*\+\s*(\d{1,2})(?!\d)/gi, function(_, n) { niveaux.push(parseInt(n, 10)); return ''; });
+  if (niveaux.length && Math.max.apply(null, niveaux) <= 2) return 'r12';
+  return null;
+}
+function s33ProjGrouper() {
+  return !showArchivedProjects && projPhaseFilter === 'Tout' && projTypeFilter === 'Tout' && projVilleFilter === 'Tout'
+    && !(projSearchQuery && projSearchQuery.trim());
+}
+// Groupes ouverts : retenus sur l'appareil (simple confort)
+function s33ProjGroupesOuverts() {
+  try { const v = JSON.parse(localStorage.getItem('s33_proj_groupes') || '[]'); return Array.isArray(v) ? v : []; } catch (_) { return []; }
+}
+function s33ProjGroupeBascule(cle) {
+  const o = s33ProjGroupesOuverts();
+  const i = o.indexOf(cle);
+  if (i === -1) o.push(cle); else o.splice(i, 1);
+  try { localStorage.setItem('s33_proj_groupes', JSON.stringify(o)); } catch (_) {}
+  renderProjectsCards();
+}
+function s33ProjGroupesHTML(projets) {
+  const ouverts = s33ProjGroupesOuverts();
+  return S33_PROJ_GROUPES.map(g => {
+    const liste = projets.filter(p => s33GroupeProjet(p) === g.cle);
+    if (!liste.length) return '';
+    const ouvert = ouverts.indexOf(g.cle) !== -1;
+    return `<div class="proj-groupe${ouvert ? ' ouvert' : ''}" data-groupe="${g.cle}">
+      <button type="button" class="proj-groupe-tete" onclick="s33ProjGroupeBascule('${g.cle}')" aria-expanded="${ouvert}">
+        <span class="mi">${g.icone}</span>
+        <span class="proj-groupe-titre">${g.titre}</span>
+        <span class="proj-groupe-n">${liste.length}</span>
+        <span class="mi proj-groupe-chevron">expand_more</span>
+      </button>
+      ${ouvert ? `<div class="proj-groupe-grid">${liste.map(p => makeProjectCard(p)).join('')}</div>` : ''}
+    </div>`;
+  }).join('');
+}
 const URGENCY_LEVELS = ['Haute','Moyenne','Basse'];
 
 function getProjectUrgency(p) {
@@ -8938,7 +9020,7 @@ function makeProjectCard(p, small) {
   return `<div class="proj-card ${p.pinned ? 'pinned' : ''} ${p.archived ? 'archived' : ''} ${proBono ? 'pro-bono' : ''} ${healthClass}" onclick="openProjectDetail(${p.id})" style="${p.archived ? 'opacity:0.72;' : ''}">
     ${cover}
     <div class="proj-card-top">
-      <div class="proj-card-name">${escHTML(p.name)}${proBono ? ' <span class="proj-bono-tag"><span class="mi">volunteer_activism</span>PRO BONO</span>' : ''}${p.archived ? ' <span style="font-size:9px;letter-spacing:.06em;color:#7c5cbf;font-weight:700;background:#f0ebff;padding:2px 7px;border-radius:99px;vertical-align:middle;">ARCHIVÉ</span>' : ''}</div>
+      <div class="proj-card-name">${escHTML(p.name)}${proBono ? ' <span class="proj-bono-tag"><span class="mi">volunteer_activism</span>PRO BONO</span>' : ''}${p.archived ? ' <span style="font-size:9px;letter-spacing:.06em;color:#7c5cbf;font-weight:700;background:#f0ebff;padding:2px 7px;border-radius:99px;vertical-align:middle;">' + (s33ProjetEstLivre(p) ? 'LIVRÉ' : 'ARCHIVÉ') + '</span>' : ''}</div>
       <div style="display:flex;gap:4px;align-items:center;">
         ${!p.archived ? `<button class="pin-btn ${p.pinned?'active':''}" onclick="event.stopPropagation();togglePin(${p.id})" title="${p.pinned?'Désépingler':'Épingler'}"><span class="mi mi-sm">push_pin</span></button>` : ''}
       </div>
@@ -8994,17 +9076,22 @@ function renderProjectsCards() {
     }
   }
 
-  const list = getFilteredProjects().filter(p => !p.pinned);
+  // R+1 / R+2 et intérieur : en bas, dans leurs groupes repliés
+  const tous = getFilteredProjects().filter(p => !p.pinned);
+  const grouper = s33ProjGrouper();
+  const list = grouper ? tous.filter(p => !s33GroupeProjet(p)) : tous;
   const MAX = 6;
   const displayed = showAllProjects ? list : list.slice(0, MAX);
   const grid = document.getElementById('proj-cards-grid');
   if (!grid) return;
 
-  if (list.length === 0 && pinned.length === 0) {
+  if (tous.length === 0 && pinned.length === 0) {
     grid.innerHTML = `<div style="grid-column:1/-1">${emptyStateHTML(showArchivedProjects ? 'Aucun projet archivé' : 'Aucun projet pour le moment', { icon: showArchivedProjects ? 'inventory_2' : 'folder_open', sub: showArchivedProjects ? '' : 'Commencez par créer votre premier projet.', btnLabel: showArchivedProjects ? '' : 'Nouveau projet', btnAction: "document.getElementById('project-edit-id').value='';openModal('project-modal')" })}</div>`;
   } else {
     grid.innerHTML = displayed.map(p => makeProjectCard(p)).join('');
   }
+  const groupesEl = document.getElementById('proj-groupes');
+  if (groupesEl) groupesEl.innerHTML = grouper ? s33ProjGroupesHTML(tous) : '';
 
   // Photos des cartes : une seule demande pour toutes, puis le cache
   if (typeof _s33NavCouvertures === 'function') _s33NavCouvertures(document.getElementById('page-projects')).catch(() => {});
@@ -9035,6 +9122,29 @@ function toggleArchivedView() {
   showArchivedProjects = !showArchivedProjects;
   showAllProjects = false;
   renderProjects();
+}
+
+// ── « Livré » (demande de Chaima, 10/12/2026) ───────────────────────────
+// Un geste : le projet reçoit sa date de livraison (aujourd'hui) et part dans
+// les archives. « Restaurer » le fait revenir dans les projets actifs.
+function s33ProjetEstLivre(p) {
+  return !!(p && p.archived && p.livraison_date && String(p.livraison_date).slice(0, 10) <= s33Aujourdhui());
+}
+async function s33ProjetLivre(id) {
+  const p = db.projects.find(x => x.id === id);
+  if (!p || p.archived) return;
+  try {
+    await showConfirm(`Marquer « ${p.name} » comme livré ? Il sera rangé dans les projets archivés.`,
+      { title: 'Projet livré', okLabel: 'Livré', icon: 'task_alt', danger: false });
+  } catch { return; }
+  const jour = s33Aujourdhui();
+  try { await sbUpdateOrThrow('projects', id, { archived: true, livraison_date: jour }); }
+  catch (e) { toast('Le projet n’a pas pu être marqué livré — vérifiez la connexion et réessayez'); return; }
+  p.archived = true; p.livraison_date = jour;
+  if (currentPage === 'project-detail' && window._currentProjectDetailId === id) navigate('projects');
+  renderProjects();
+  renderDashboard();
+  toast(`« ${p.name} » livré et archivé`);
 }
 
 async function archiveProject(id) {
@@ -9109,6 +9219,7 @@ function renderProjectsList() {
       <td style="display:flex;gap:6px;">
         
         <button class="btn btn-ghost" onclick="editProject(${p.id})" style="font-size:10px;">Éditer</button>
+        ${!p.archived && currentUser?.role === 'admin' ? `<button class="btn btn-ghost" onclick="s33ProjetLivre(${p.id})" title="Projet livré : il part dans les archives" style="font-size:10px;"><span class="mi mi-sm">task_alt</span></button>` : ''}
         <button class="btn btn-ghost" onclick="archiveProject(${p.id})" style="font-size:10px;"><span class="mi mi-sm">${p.archived ? 'undo' : 'inventory_2'}</span></button>
         <button class="btn btn-danger" onclick="deleteProject(${p.id})">×</button>
       </td>
@@ -21770,7 +21881,7 @@ function _collectCalEvents() {
 
 function _buildCongesHTML() {
   const isAdmin = currentUser.role === 'admin';
-  const myConges = (db.conges || []).filter(function(c) { return String(c.user_id) === String(currentUser.id); });
+  const myConges = (db.conges || []).filter(function(c) { return String(c.user_id) === String(currentUser.id) && c.status !== 'absence'; });
   const pendingConges = (db.conges || []).filter(function(c) { return c.status === 'pending'; });
   const statusBadge = function(s) {
     if (s === 'approved') return '<span style="background:#061a0e;color:#3dd68c;padding:2px 8px;border-radius:999px;font-size:10px;font-weight:700;">Approuvé</span>';
@@ -22354,7 +22465,7 @@ function _old_renderCalendar() {
   gridHTML += `</div>`;
 
   // Congés section
-  const myConges = (db.conges || []).filter(c => String(c.user_id) === String(currentUser.id));
+  const myConges = (db.conges || []).filter(c => String(c.user_id) === String(currentUser.id) && c.status !== 'absence');
   const pendingConges = (db.conges || []).filter(c => c.status === 'pending');
 
   const statusBadge = (s) => {
@@ -22990,7 +23101,8 @@ function updateUIForUser() {
                 toast(r.user_name + ' a soumis son rapport — ' + r.project_name);
               }
             });
-            if (currentPage === 'equipe') renderEquipe();
+            // (l'onglet « Absences » ne montre pas les rapports : inutile de le redessiner)
+            if (currentPage === 'equipe' && equipeTab !== 'absences') renderEquipe();
             if (currentPage === 'rapport') renderRapport();
           }
         }
@@ -23038,6 +23150,10 @@ function switchEquipeTab(tab) {
   document.getElementById('equipe-tab-workload').classList.toggle('active', tab === 'workload');
   const photosTab = document.getElementById('equipe-tab-photos');
   if (photosTab) photosTab.classList.toggle('active', tab === 'photos');
+  const absTab = document.getElementById('equipe-tab-absences');
+  if (absTab) absTab.classList.toggle('active', tab === 'absences');
+  const journalTab = document.getElementById('equipe-tab-journal');
+  if (journalTab) journalTab.classList.remove('active');
   const reportsControls = document.getElementById('equipe-reports-controls');
   const subtitle = document.getElementById('equipe-page-subtitle');
   const photoSection = document.getElementById('equipe-photo-section');
@@ -23048,9 +23164,138 @@ function switchEquipeTab(tab) {
   if (subtitle) {
     subtitle.textContent = tab === 'reports' ? 'Rapports journaliers'
       : tab === 'workload' ? "Charge d'équipe"
+      : tab === 'absences' ? "Jours d'absence"
       : "Photos de l'équipe";
   }
   if (tab === 'photos') { renderPhotoTab(); return; }
+  renderEquipe();
+}
+
+/* ── Jours d'absence (demande de Chaima, 10/12/2026) ────────────────
+   L'admin note elle-même les jours d'absence d'une collaboratrice (page
+   Équipe → « Absences »). Une absence = une ligne de `conges` au statut
+   'absence' : ce n'est pas une demande de congé, elle ne passe ni par
+   « en attente » ni par le calendrier, et la personne ne la voit pas dans
+   ses demandes. Les dimanches ne sont pas comptés.                        */
+function s33AbsEquipe() {
+  const tm = (db.teamMembers || []).filter(m => m.active !== false && m.role !== 'admin');
+  if (tm.length) return tm.map(m => ({ id: m.user_id != null ? m.user_id : m.id, name: m.display_name || m.username || '' })).filter(x => x.name);
+  return USERS.filter(u => u.role !== 'admin').map(u => ({ id: u.id, name: u.name }));
+}
+function s33AbsListe() { return (db.conges || []).filter(c => c.status === 'absence' && c.start_date); }
+// Jours du lundi au samedi d'une absence, à l'intérieur d'une période (bornes comprises)
+function s33AbsJours(a, debut, fin) {
+  let du = String(a.start_date).slice(0, 10), au = String(a.end_date || a.start_date).slice(0, 10);
+  if (debut && du < debut) du = debut;
+  if (fin && au > fin) au = fin;
+  if (au < du) return 0;
+  let n = 0;
+  const d = new Date(du + 'T12:00:00'), f = new Date(au + 'T12:00:00');
+  if (isNaN(d) || isNaN(f)) return 0;
+  for (let i = 0; d <= f && i < 800; i++) { if (d.getDay() !== 0) n++; d.setDate(d.getDate() + 1); }
+  return n;
+}
+function s33AbsPeriode(a) {
+  const f = s => new Date(String(s).slice(0, 10) + 'T12:00:00').toLocaleDateString('fr-FR', { weekday: 'short', day: 'numeric', month: 'short' });
+  const du = String(a.start_date).slice(0, 10), au = String(a.end_date || a.start_date).slice(0, 10);
+  return du === au ? f(du) : f(du) + ' → ' + f(au);
+}
+function s33AbsencesHTML() {
+  const auj = s33Aujourdhui();
+  const annee = String(window._absAnnee || auj.slice(0, 4));
+  const debutAn = annee + '-01-01', finAn = annee + '-12-31';
+  const moisCourant = annee === auj.slice(0, 4) ? auj.slice(0, 7) : null;
+  const finMois = moisCourant ? s33DateLocale(new Date(parseInt(auj.slice(0, 4), 10), parseInt(auj.slice(5, 7), 10), 0)) : null;
+  const equipe = s33AbsEquipe();
+  const toutes = s33AbsListe().filter(a => s33AbsJours(a, debutAn, finAn) > 0)
+    .sort((a, b) => String(b.start_date).localeCompare(String(a.start_date)));
+  const j = n => n + ' jour' + (n > 1 ? 's' : '');
+  // Une personne partie de l'équipe garde ses absences à l'écran
+  const personnes = equipe.slice();
+  toutes.forEach(a => { if (!personnes.some(p => String(p.id) === String(a.user_id))) personnes.push({ id: a.user_id, name: a.user_name || '—' }); });
+  const cartes = personnes.map(p => {
+    const siennes = toutes.filter(a => String(a.user_id) === String(p.id));
+    const nAn = siennes.reduce((s, a) => s + s33AbsJours(a, debutAn, finAn), 0);
+    const nMois = moisCourant ? siennes.reduce((s, a) => s + s33AbsJours(a, moisCourant + '-01', finMois), 0) : 0;
+    const resume = nAn === 0 ? 'Aucune absence notée en ' + annee
+      : (moisCourant ? j(nMois) + ' ce mois-ci · ' : '') + j(nAn) + ' en ' + annee;
+    return `<div class="card abs-carte" style="margin-bottom:12px;">
+      <div style="display:flex;align-items:center;gap:12px;">
+        ${avatarHTML(p.id, 36)}
+        <div style="flex:1;min-width:0;">
+          <div style="font-size:14px;font-weight:700;color:var(--text);">${escHTML(p.name)}</div>
+          <div class="abs-resume" style="font-size:12px;color:${nAn ? 'var(--text-dim)' : 'var(--text-faint)'};margin-top:2px;">${resume}</div>
+        </div>
+      </div>
+      ${siennes.length ? '<div style="margin-top:10px;">' + siennes.map(a => `<div class="abs-ligne">
+        <span class="mi mi-sm" style="color:var(--text-faint);">event_busy</span>
+        <span>${escHTML(s33AbsPeriode(a))}</span>
+        <span class="abs-jours">${j(s33AbsJours(a, debutAn, finAn))}</span>
+        <span class="abs-motif" title="${a.motif ? escHTML(a.motif) : ''}">${a.motif ? escHTML(a.motif) : ''}</span>
+        <button class="abs-suppr" onclick="s33AbsenceSupprimer(${parseInt(a.id, 10) || 0})" title="Retirer cette absence"><span class="mi mi-sm">delete</span></button>
+      </div>`).join('') + '</div>' : ''}
+    </div>`;
+  }).join('');
+  return `<div class="card" style="margin-bottom:18px;">
+      <div style="font-size:14px;font-weight:700;color:var(--text);margin-bottom:4px;">Noter une absence</div>
+      <div style="font-size:12px;color:var(--text-dim);margin-bottom:14px;">Choisissez la personne et les jours. Les dimanches ne sont pas comptés.</div>
+      <div class="abs-form">
+        <label>Qui
+          <select id="abs-qui"><option value="">— Choisir —</option>${equipe.map(p => `<option value="${escHTML(String(p.id))}">${escHTML(p.name)}</option>`).join('')}</select>
+        </label>
+        <label>Du <input type="date" id="abs-du" value="${auj}" onchange="var f=document.getElementById('abs-au'); if (f && (!f.value || f.value < this.value)) f.value = this.value;"></label>
+        <label>Au <input type="date" id="abs-au" value="${auj}"></label>
+        <label style="flex:2;min-width:200px;">Motif (facultatif) <input type="text" id="abs-motif" maxlength="120" placeholder="Maladie, rendez-vous, sans prévenir…"></label>
+      </div>
+      <button class="btn btn-gold" id="abs-ok" onclick="s33AbsenceNoter()" style="display:inline-flex;align-items:center;gap:7px;"><span class="mi mi-sm">event_busy</span> Noter l'absence</button>
+    </div>
+    <div style="display:flex;align-items:center;gap:10px;margin-bottom:12px;">
+      <button class="btn btn-outline" onclick="window._absAnnee = ${parseInt(annee, 10) - 1}; renderEquipe();" title="Année précédente" style="padding:6px 10px;"><span class="mi mi-sm">chevron_left</span></button>
+      <div style="font-size:13px;font-weight:700;color:var(--text);">Absences en ${annee}</div>
+      <button class="btn btn-outline" onclick="window._absAnnee = ${parseInt(annee, 10) + 1}; renderEquipe();" title="Année suivante" style="padding:6px 10px;${annee >= auj.slice(0, 4) ? 'visibility:hidden;' : ''}"><span class="mi mi-sm">chevron_right</span></button>
+    </div>
+    ${cartes || '<div style="font-size:13px;color:var(--text-faint);padding:20px 0;">Aucune collaboratrice dans l’équipe.</div>'}`;
+}
+async function s33AbsenceNoter() {
+  const val = id => { const e = document.getElementById(id); return e ? e.value : ''; };
+  const qui = val('abs-qui'), du = val('abs-du'), au = val('abs-au') || val('abs-du'), motif = val('abs-motif').trim();
+  if (!qui) { toast('Choisissez la personne'); return; }
+  if (!du) { toast('Choisissez le jour de l’absence'); return; }
+  if (au < du) { toast('La date de fin doit être après la date de début'); return; }
+  const m = s33AbsEquipe().find(x => String(x.id) === String(qui));
+  if (!m) { toast('Personne introuvable — rechargez la page'); return; }
+  const deja = s33AbsListe().some(a => String(a.user_id) === String(m.id)
+    && String(a.start_date).slice(0, 10) <= au && String(a.end_date || a.start_date).slice(0, 10) >= du);
+  if (deja) { toast('Une absence est déjà notée pour ' + m.name + ' sur ces jours'); return; }
+  const bouton = document.getElementById('abs-ok');
+  if (bouton) bouton.disabled = true;
+  try {
+    const res = await sbInsertOrThrow('conges', { user_id: String(m.id), user_name: m.name, start_date: du, end_date: au, motif: motif || null, status: 'absence' });
+    if (!res || !res[0]) throw new Error('aucune ligne enregistrée');
+    if (!db.conges) db.conges = [];
+    db.conges.unshift(res[0]);
+    window._absAnnee = du.slice(0, 4);
+    toast('Absence notée');
+    // Formulaire prêt pour la suivante (les dates restent : souvent les mêmes jours)
+    ['abs-qui', 'abs-motif'].forEach(id => { const e = document.getElementById(id); if (e) e.value = ''; });
+    renderEquipe();
+  } catch (e) {
+    // La saisie reste dans le formulaire pour réessayer
+    if (bouton) bouton.disabled = false;
+    toast('Absence non enregistrée — vérifiez la connexion et réessayez');
+  }
+}
+async function s33AbsenceSupprimer(id) {
+  const a = (db.conges || []).find(c => String(c.id) === String(id) && c.status === 'absence');
+  if (!a) return;
+  try {
+    await showConfirm('Retirer l’absence de ' + (a.user_name || '') + ' (' + s33AbsPeriode(a) + ') ?',
+      { title: 'Retirer une absence', okLabel: 'Retirer', icon: 'event_busy', danger: true });
+  } catch { return; }
+  try { await sbFetch('conges', 'DELETE', null, '?id=eq.' + encodeURIComponent(a.id), true); }
+  catch (e) { toast('Absence non retirée — vérifiez la connexion et réessayez'); return; }
+  db.conges = (db.conges || []).filter(c => c !== a);
+  toast('Absence retirée');
   renderEquipe();
 }
 
@@ -23657,6 +23902,8 @@ function renderEquipe() {
   const tabWorkload = document.getElementById('equipe-tab-workload');
   if (tabReports) tabReports.style.display = isAdmin ? '' : 'none';
   if (tabWorkload) tabWorkload.style.display = isAdmin ? '' : 'none';
+  const tabAbsences = document.getElementById('equipe-tab-absences');
+  if (tabAbsences) tabAbsences.style.display = isAdmin ? '' : 'none';
   if (!isAdmin && equipeTab !== 'photos') equipeTab = 'photos';
 
   // If photos tab — render photo section
@@ -23668,6 +23915,30 @@ function renderEquipe() {
     if (reportsListEl) reportsListEl.style.display = 'none';
     if (reportsControls) reportsControls.style.display = 'none';
     renderPhotoTab();
+    return;
+  }
+
+  // Onglet « Absences » (admin) : les jours d'absence notés par Chaima
+  if (isAdmin && equipeTab === 'absences') {
+    const reportsControls = document.getElementById('equipe-reports-controls');
+    if (reportsControls) reportsControls.style.display = 'none';
+    const photoSection = document.getElementById('equipe-photo-section');
+    if (photoSection) photoSection.style.display = 'none';
+    const reportsListEl = document.getElementById('equipe-reports-list');
+    if (reportsListEl) {
+      // La page peut se redessiner pendant une saisie (un rapport qui arrive) :
+      // ce qui est déjà tapé dans le formulaire reste.
+      const garde = {};
+      ['abs-qui', 'abs-du', 'abs-au', 'abs-motif'].forEach(id => { const e = document.getElementById(id); if (e) garde[id] = e.value; });
+      const actif = document.activeElement ? document.activeElement.id : '';
+      reportsListEl.style.display = '';
+      reportsListEl.innerHTML = s33AbsencesHTML();
+      Object.keys(garde).forEach(id => { const e = document.getElementById(id); if (e) e.value = garde[id]; });
+      if (actif && garde[actif] !== undefined) {
+        const e = document.getElementById(actif);
+        if (e) { e.focus(); if (e.type === 'text') { try { e.setSelectionRange(e.value.length, e.value.length); } catch (_) {} } }
+      }
+    }
     return;
   }
 
@@ -28266,6 +28537,10 @@ setInterval(() => {
   async function seedDefaultsIfEmpty() {
     const list = db.projectTemplates || [];
     if (list.length > 0) return;
+    // Seule l'admin crée les modèles par défaut. Pour un compte qui ne voit
+    // pas les modèles (accès limité), la liste revient vide : six créations
+    // refusées par la base à chaque ouverture (journaux du 10/12/2026).
+    if (!currentUser || currentUser.role !== 'admin') return;
     // Try Supabase first
     let inserted = 0;
     for (const seed of SEED_TEMPLATES) {
@@ -43136,7 +43411,8 @@ window.openVisitReport = function(pid) {
       { t: 'p', x: 'En bas de l’écran se trouvent les raccourcis principaux : Dashboard, Projets, Tâches, Calendrier, et le bouton « Plus ».' },
       { t: 'p', x: 'Le bouton « Plus » ouvre la liste complète : Mon Rapport, Mes chantiers, Réunions clients, Panneau chantier, Générateurs, Outils du cabinet, Messagerie, Signalements, Notifications, Mon profil, et ce Guide.' },
       { t: 'warn', x: '« Mon Rapport » n’est pas dans la barre du bas. Passe par Plus → Mon Rapport, ou par le raccourci « Écrire mon rapport » sur le Dashboard.' },
-      { t: 'p', x: 'Le Dashboard commence par une rangée « Actions rapides » : ce sont les raccourcis les plus utiles au quotidien (Mes chantiers, Écrire mon rapport, Ajouter au calendrier, Signaler un problème).' }
+      { t: 'p', x: 'Le Dashboard commence par une rangée « Actions rapides » : ce sont les raccourcis les plus utiles au quotidien (Mes chantiers, Écrire mon rapport, Ajouter au calendrier, Signaler un problème).' },
+      { t: 'p', x: 'Dans Projets, les petits immeubles (nom avec « R+1 » ou « R+2 ») et les projets de type « Intérieur » sont réunis en bas de la page, dans deux groupes repliés. Touche un groupe pour l’ouvrir. Une recherche ou un filtre montre tous les projets ensemble.' }
     ] },
 
     { id: 'rapport', icon: 'assignment', part: 1, title: 'Le rapport journalier', blocks: [

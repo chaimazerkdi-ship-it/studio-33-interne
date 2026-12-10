@@ -182,6 +182,31 @@ ligne), sans framework ni étape de compilation.
   ou non saisis → `s33EstProBono(p)` ; sa carte dans Projets est rose doux
   (classe `pro-bono`, étiquette « PRO BONO », couleurs `--bono-*`, aussi en
   mode nuit). Aucune colonne en base.
+- **Page Projets — groupes** (10/12/2026, demande de Chaima : les R+1 / R+2
+  prenaient trop de place) : dans la vue Cartes, les petits immeubles et les
+  projets d'intérieur sont réunis en bas, dans des groupes repliés
+  (`S33_PROJ_GROUPES`, `s33GroupeProjet(p)`, rendu par
+  `s33ProjGroupesHTML()` dans `#proj-groupes`) : `r12` = le nom contient
+  « R+1 » ou « R+2 » et rien de plus haut (un « lotissement en R+2 et R+3 »
+  reste en haut) ; `interieur` = type « Intérieur » (`PROJECT_TYPES`). Un
+  projet épinglé reste en haut. Avec un filtre, une recherche ou dans les
+  archives, tout reste à plat (`s33ProjGrouper()`). Les groupes ouverts sont
+  retenus sur l'appareil (`s33_proj_groupes`). Aucune colonne en base.
+- **Projet livré** (10/12/2026) : bouton « Livré » de la fiche projet (admin)
+  → `s33ProjetLivre(id)` : `archived: true` et `livraison_date` = aujourd'hui,
+  en une seule écriture (un échec se dit, le projet reste actif).
+  `s33ProjetEstLivre(p)` (archivé, date de livraison passée) donne
+  l'étiquette « LIVRÉ ». « Restaurer » (`archiveProject`) le fait revenir.
+- **Jours d'absence** (10/12/2026) : page Équipe → onglet « Absences » (admin
+  et co-admins). Une absence = une ligne `conges` au statut `'absence'`,
+  notée par l'admin : ce n'est pas une demande de congé (ni « en attente »,
+  ni calendrier, et la personne ne la voit pas dans ses demandes — toute
+  liste de congés écarte ce statut). `s33AbsencesHTML()`,
+  `s33AbsenceNoter()`, `s33AbsenceSupprimer(id)` ; jours comptés du lundi au
+  samedi (`s33AbsJours`). Aucune colonne en base.
+- **Modèles de projet par défaut** : seule l'admin les crée
+  (`seedDefaultsIfEmpty`) ; un compte qui ne voit pas les modèles faisait six
+  créations refusées à chaque ouverture.
 - **Annonce à l'ouverture** (06/12/2026) : une notification `type: 'annonce'`
   non lue s'ouvre en grand à la connexion (`s33AnnonceAuDemarrage`), une seule
   fois : « Parler à Samia » / « Voir » (selon `link_page`) ou « Plus tard » la

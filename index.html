@@ -23221,7 +23221,7 @@ function s33AbsencesHTML() {
       : (moisCourant ? j(nMois) + ' ce mois-ci · ' : '') + j(nAn) + ' en ' + annee;
     return `<div class="card abs-carte" style="margin-bottom:12px;">
       <div style="display:flex;align-items:center;gap:12px;">
-        ${avatarHTML(p.id, 36)}
+        ${avatarHTML(p.id, 36, String(p.name || '?').split(' ').filter(Boolean).map(w => w[0]).join('').toUpperCase().slice(0, 2))}
         <div style="flex:1;min-width:0;">
           <div style="font-size:14px;font-weight:700;color:var(--text);">${escHTML(p.name)}</div>
           <div class="abs-resume" style="font-size:12px;color:${nAn ? 'var(--text-dim)' : 'var(--text-faint)'};margin-top:2px;">${resume}</div>

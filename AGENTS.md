@@ -160,9 +160,40 @@ ligne), sans framework ni étape de compilation.
   `cron.job_run_details` et `net._http_response` appartiennent à Supabase :
   supprimer des lignes ne rend pas la place, seul `truncate` la rend (fait le
   05/12/2026 : base de 168 Mo à 38 Mo, après le courriel « Disk IO Budget »).
-- **Serveur Supabase** : le plus petit (offre gratuite, 0,5 Go de mémoire).
-  Pas de tâche planifiée qui réveille une fonction serveur chaque minute pour
-  rien : la condition se vérifie en SQL dans la commande cron.
+- **Serveur Supabase** : offre **Pro** (vérifié le 10/12/2026 ; l'écrire
+  « gratuite » était une erreur). La taille du serveur ne suit pas l'offre
+  toute seule : restée la plus petite (« Nano », 0,5 Go de mémoire) après le
+  passage en Pro ; elle se change à la main dans « Compute and Disk » (par
+  Chaima : le serveur redémarre). Pas de tâche planifiée qui réveille une
+  fonction serveur chaque minute pour rien : la condition se vérifie en SQL
+  dans la commande cron.
+- **Ouverture et serveur muet** (10/12/2026, après le blocage du serveur des
+  8 et 9 décembre) :
+  - **Connexion** (`login()`) et reprise de session (`s33ReprendreSession()`) :
+    une seule demande à la fois, bouton désactivé, délai d'attente, message
+    « Le serveur ne répond pas » (jamais d'attente muette : on retouchait le
+    bouton, 35 demandes en une minute).
+  - **Renouvellement du jeton** : `refreshSupabaseToken()` est partagé par
+    tous les appels (un seul à la fois) ; `sbFetch` renouvelle un jeton expiré
+    avant d'envoyer.
+  - **Lectures** (`sbFetch` en GET) : 6 à la fois (`S33_LECTURES_MAX`) et
+    coupe-circuit (`s33ServeurCoupe()` : 4 échecs du serveur en 30 s sur au
+    moins 2 tables → les lectures échouent tout de suite pendant 15 s). Les
+    écritures ne passent pas par la file. Toute lecture passe par `sbFetch` /
+    `sbGet` / `sbGetAll`, pas par un `fetch` direct.
+  - **`loadDB()`** : une table qui ne répond pas **garde ses données** (jamais
+    de liste vide à la place) ; résultat dans `window._s33ChargementOk` ;
+    rien de lu au premier chargement → écran `s33EcranServeurMuet()` avec
+    « Réessayer », pas une app vide. `logout()` vide `db` (`s33DbVider()`) :
+    rien ne reste pour la personne suivante sur le même poste.
+  - **Rien de lourd à l'ouverture** : les PV de chantier (avec leurs photos)
+    ne se chargent qu'à l'entrée dans la page PV ou à l'ouverture d'un PV
+    (`loadAll()` du module) ; le compteur « à valider » de l'admin est une
+    lecture des seuls identifiants (`compterAttente()`).
+- **Règles d'accès (RLS)** : dans une politique, une fonction s'écrit toujours
+  `(select public.s33_voit('…'))`, `(select public.s33_is_admin())`,
+  `(select auth.uid())` : sans le `select`, elle est recalculée pour chaque
+  ligne lue (migration `20261210_alleger_regles.sql`).
 
 ## Droits de l'équipe
 - Chaque personne voit des **sections** (réglées par l'admin dans l'onglet
@@ -183,7 +214,8 @@ ligne), sans framework ni étape de compilation.
   restrictives `s33_limite_*` (clients, contacts, prospects, documents,
   matériaux, PV, agenda, portail… et `storage.objects`). Elle garde les
   projets (nom dans son rapport et ses tâches). **Toute nouvelle table de
-  données métier reçoit aussi sa politique `s33_limite_<table>`.**
+  données métier reçoit aussi sa politique `s33_limite_<table>`**, écrite
+  `not (select public.s33_acces_limite())`.
 - `team_members` : seule l'admin change rôles, droits et comptes (déclencheur
   `s33_garde_equipe`) ; chacune peut changer son nom et son poste ; `<` `>`
   refusés dans un nom.
@@ -241,7 +273,9 @@ Chaque fonction vérifie qui l'appelle :
   cachet du cabinet.
 - `send-reminders` (v2, 05/12/2026) : rappels des événements du calendrier.
   La tâche cron `send-reminders-every-minute` (lundi au samedi, 8 h–20 h au
-  Maroc) ne l'appelle que si `s33_rappels_dus()` renvoie un événement ;
+  Maroc ; toutes les 5 minutes depuis le 10/12/2026, le nom n'a pas changé :
+  un rappel peut arriver jusqu'à 5 minutes après l'heure) ne l'appelle que si
+  `s33_rappels_dus()` renvoie un événement ;
   l'heure du rappel est calculée à l'heure du Maroc (`Africa/Casablanca`).
   L'événement est réservé (`reminder_sent_at`) avant l'envoi : pas de
   doublon. Push + notification dans l'app (`link_page: 'calendar'`).

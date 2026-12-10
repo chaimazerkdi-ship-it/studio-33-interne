@@ -378,7 +378,9 @@
   }
 
   .auth-btn:hover { background: var(--gold-light); }
+  .auth-btn:disabled { opacity: .6; cursor: default; }
   .auth-error { color: var(--red); font-size: 12px; margin-top: 12px; }
+  .auth-error button { display: block; margin: 10px auto 0; background: none; border: 1px solid var(--gold); color: var(--gold); border-radius: 99px; padding: 8px 18px; font: inherit; font-weight: 700; cursor: pointer; }
   .auth-rester { display: flex; align-items: center; gap: 8px; margin: 2px 0 12px; font-size: 12px; color: var(--text-dim); cursor: pointer; text-align: left; }
   .auth-rester input { width: 16px; height: 16px; accent-color: var(--gold); margin: 0; }
 
@@ -3391,7 +3393,7 @@
     <input class="auth-field" type="email" id="auth-user" placeholder="Email ou identifiant" autocomplete="username" />
     <input class="auth-field" type="password" id="auth-pass" placeholder="Mot de passe" autocomplete="current-password" />
     <label class="auth-rester"><input type="checkbox" id="auth-rester"> Rester connectée sur cet appareil</label>
-    <button class="auth-btn" onclick="login()">Accéder</button>
+    <button class="auth-btn" id="auth-btn" onclick="login()">Accéder</button>
     <div class="auth-error" id="auth-error"></div>
     <div style="margin-top:14px;text-align:center;">
       <a href="#" id="auth-forgot-link" onclick="event.preventDefault(); openForgotPassword();" style="font-size:12px;color:var(--text-dim);text-decoration:none;border-bottom:1px dotted var(--text-faint);">Mot de passe oublié ?</a>
@@ -3405,7 +3407,7 @@
 // ═══ VERSION DE L'APP + DÉTECTION DE MISE À JOUR ═══
 // Le numéro de version est visible sur l'écran de connexion ; quand une
 // nouvelle version est publiée, une barre « Recharger » apparaît.
-const S33_BUILD = '2026-12-08.1 — Acces limite pour une stagiaire';
+const S33_BUILD = '2026-12-10.1 — Ouverture plus legere et serveur muet annonce';
 (function() {
   const tag = document.getElementById('s33-build-tag');
   if (tag) tag.textContent = 'Version ' + S33_BUILD;
@@ -6146,36 +6148,74 @@ const S33_STORAGE_BUCKET = 'admin-docs';
 let supabaseToken = null;
 let supabaseRefreshToken = null;
 let _tokenRefreshTimer = null;
+let _s33TokenExpireA = 0;          // heure d'expiration du jeton (0 = inconnue)
+let _s33RefreshEnCours = null;     // renouvellement en cours, partage par tous les appels
+let _s33RefreshPauseJusqua = 0;    // apres un echec, on n'insiste pas tout de suite
+let _s33SessionPerdue = false;     // le serveur a refuse le renouvellement (session fermee ou revoquee)
 
-async function refreshSupabaseToken() {
-  if (!supabaseRefreshToken) return false;
+// Un seul renouvellement a la fois. Le 8 decembre 2026, 30 lectures revenues
+// en 401 ont lance 30 renouvellements d'un coup : Supabase a revoque la
+// session, d'ou le retour au mot de passe, puis une rafale de connexions sur
+// un serveur deja lent. Tous les appels partagent maintenant la meme demande.
+function refreshSupabaseToken() {
+  if (!supabaseRefreshToken) return Promise.resolve(false);
+  if (_s33RefreshEnCours) return _s33RefreshEnCours;
+  if (Date.now() < _s33RefreshPauseJusqua) return Promise.resolve(false);
+  const p = _s33RefreshFaire();
+  _s33RefreshEnCours = p;
+  const fin = () => { if (_s33RefreshEnCours === p) _s33RefreshEnCours = null; };
+  p.then(fin, fin);
+  return p;
+}
+
+async function _s33RefreshFaire() {
+  const jeton = supabaseRefreshToken;
+  const ctl = new AbortController();
+  const minuteur = setTimeout(() => ctl.abort(), 15000);
   try {
     const res = await fetch(`${SUPABASE_URL}/auth/v1/token?grant_type=refresh_token`, {
       method: 'POST',
+      signal: ctl.signal,
       headers: { 'Content-Type': 'application/json', 'apikey': SUPABASE_KEY },
-      body: JSON.stringify({ refresh_token: supabaseRefreshToken })
+      body: JSON.stringify({ refresh_token: jeton })
     });
     if (res.ok) {
       const data = await res.json();
+      // Deconnexion (ou autre connexion) pendant l'attente : on ne ranime pas
+      // une session que la personne vient de fermer
+      if (supabaseRefreshToken !== jeton) return false;
       supabaseToken = data.access_token;
       supabaseRefreshToken = data.refresh_token || supabaseRefreshToken;
+      _s33SessionPerdue = false;
       scheduleTokenRefresh(data.expires_in || 3600);
       s33SessionMemoriser();   // le jeton change a chaque renouvellement
       return true;
     }
-  } catch(e) { console.warn('Token refresh failed:', e); }
+    // Serveur en difficulte : 10 s de pause. Jeton refuse pour de bon
+    // (400 ou 401) : une minute, inutile de redemander a chaque lecture.
+    const refuse = res.status === 400 || res.status === 401;
+    if (refuse) _s33SessionPerdue = true;
+    _s33RefreshPauseJusqua = Date.now() + (refuse ? 60000 : 10000);
+  } catch(e) {
+    console.warn('Token refresh failed:', e);
+    _s33RefreshPauseJusqua = Date.now() + 10000;
+  } finally {
+    clearTimeout(minuteur);
+  }
   return false;
 }
 
 function scheduleTokenRefresh(expiresInSeconds) {
   if (_tokenRefreshTimer) clearTimeout(_tokenRefreshTimer);
+  _s33TokenExpireA = Date.now() + expiresInSeconds * 1000;
   // Refresh at 80% of token lifetime (e.g. 48 min if 1h token)
   const delay = Math.max((expiresInSeconds - 300) * 1000, 30000);
   _tokenRefreshTimer = setTimeout(async () => {
     const ok = await refreshSupabaseToken();
     if (!ok) {
-      // Token refresh failed — warn user but don't force logout
-      toast('Session rafraîchie — si un problème persiste, reconnectez-vous.');
+      // Token refresh failed — warn user but don't force logout. La prochaine
+      // demande reessaiera (sbFetch renouvelle un jeton expire avant d'envoyer).
+      toast('Session non renouvelée — si un problème persiste, reconnectez-vous.');
     }
   }, delay);
 }
@@ -6193,8 +6233,78 @@ function s33WriteFailToast(table) {
   try { toast('Enregistrement non abouti — vérifiez votre connexion et réessayez'); } catch(_) {}
 }
 
+// ── Lectures : 6 a la fois ───────────────────────────────────────────
+// A l'ouverture, l'app lancait une trentaine de lectures d'un coup. Le serveur
+// n'en traite que 10 a la fois : les autres attendaient, puis echouaient
+// (« Timed out acquiring connection from connection pool », 9 decembre 2026).
+// Les ecritures ne passent pas par cette file.
+const S33_LECTURES_MAX = 6;
+let _s33LectActives = 0;
+const _s33LectFile = [];
+function _s33LectEntrer() {
+  if (_s33LectActives < S33_LECTURES_MAX) { _s33LectActives++; return Promise.resolve(); }
+  return new Promise(suite => _s33LectFile.push(suite));
+}
+function _s33LectSortir() {
+  const suite = _s33LectFile.shift();
+  if (suite) suite();          // la place passe directement a la lecture suivante
+  else _s33LectActives--;
+}
+
+// ── Coupe-circuit : on n'insiste pas sur un serveur a terre ──────────
+// 4 echecs du serveur en 30 s, sur au moins 2 tables : pendant 15 s, les
+// lectures echouent tout de suite, au lieu d'attendre 12 s chacune et
+// d'enfoncer un serveur deja a bout. Une reponse normale le referme.
+let _s33Pannes = [];
+let _s33CoupeJusqua = 0;
+let _s33DernierEchecLe = 0;
+function _s33ServeurEchec(table) {
+  const t = Date.now();
+  _s33DernierEchecLe = t;
+  _s33Pannes = _s33Pannes.filter(p => t - p.t < 30000);
+  _s33Pannes.push({ t, table });
+  if (_s33Pannes.length >= 4 && new Set(_s33Pannes.map(p => p.table)).size >= 2) {
+    _s33CoupeJusqua = t + 15000;
+    _s33Pannes = [];
+  }
+}
+function _s33ServeurOk() { _s33Pannes = []; _s33CoupeJusqua = 0; }
+window.addEventListener('online', _s33ServeurOk);   // le reseau revient : on retente tout de suite
+function s33ServeurCoupe() { return Date.now() < _s33CoupeJusqua; }
+// Le serveur dit-il qu'il n'en peut plus ? Une erreur de droits ou de saisie
+// (4xx) prouve au contraire qu'il repond.
+function _s33EstPanne(status, texte) {
+  return status >= 502 || status === 429 || (status === 500 && /57014|PGRST00|timeout/i.test(texte || ''));
+}
+
 async function sbFetch(table, method='GET', body=null, query='', throwOnError=false) {
+  if (method !== 'GET') return _s33SbFetch(table, method, body, query, throwOnError);
+  const muet = () => {
+    if (throwOnError) throw new Error(`Timeout: ${table} (serveur muet)`);
+    return [];
+  };
+  if (s33ServeurCoupe()) return muet();
+  await _s33LectEntrer();
+  let partie = false;
+  try {
+    if (s33ServeurCoupe()) return muet();   // le serveur est tombe pendant l'attente
+    partie = true;
+    return await _s33SbFetch(table, method, body, query, throwOnError);
+  } finally {
+    // Apres un echec du serveur, la place n'est rendue qu'un instant plus
+    // tard : les lectures tombees en meme temps ont le temps d'etre comptees,
+    // et celles qui attendent voient le coupe-circuit au lieu de partir a
+    // leur tour (sinon trois d'entre elles repartaient pour 12 secondes).
+    if (partie && Date.now() - _s33DernierEchecLe < 100) setTimeout(_s33LectSortir, 300);
+    else _s33LectSortir();
+  }
+}
+
+async function _s33SbFetch(table, method, body, query, throwOnError) {
   const url = `${SUPABASE_URL}/rest/v1/${table}${query}`;
+  // Jeton expire (telephone sorti de veille) : on le renouvelle une fois avant
+  // d'envoyer, au lieu de laisser chaque demande revenir en 401.
+  if (supabaseRefreshToken && _s33TokenExpireA && Date.now() > _s33TokenExpireA - 10000) await refreshSupabaseToken();
   const authToken = supabaseToken || SUPABASE_KEY;
   // ── Delai d'attente via AbortController ──
   // Il etait fige a 12 secondes : correct pour une lecture, beaucoup trop
@@ -6202,10 +6312,12 @@ async function sbFetch(table, method='GET', body=null, query='', throwOnError=fa
   // l'app annulait alors elle-meme avant meme qu'il atteigne le serveur.
   // On l'ajuste a la taille reellement envoyee : 12 s, plus 10 s par Mo,
   // 120 s au maximum. Une petite requete garde le comportement d'avant.
+  // Il court a partir du depart de la demande, pas pendant l'attente en file.
   const bodyStr = body ? JSON.stringify(body) : null;
   const delai = Math.min(120000, 12000 + Math.round((bodyStr ? bodyStr.length : 0) / (1024 * 1024) * 10000));
   const controller = new AbortController();
-  const timeoutId = setTimeout(() => controller.abort(), delai);
+  let timeoutId = setTimeout(() => controller.abort(), delai);
+  const prefer = method === 'POST' ? 'return=representation' : 'return=minimal';
   const buildOpts = (token) => ({
     method,
     signal: controller.signal,
@@ -6213,29 +6325,39 @@ async function sbFetch(table, method='GET', body=null, query='', throwOnError=fa
       'apikey': SUPABASE_KEY,
       'Authorization': 'Bearer ' + token,
       'Content-Type': 'application/json',
-      'Prefer': method === 'POST' ? 'return=representation' : 'return=minimal'
+      'Prefer': prefer
     },
     ...(bodyStr ? { body: bodyStr } : {})
   });
+  let erreurHttp = false;
   try {
     let res = await fetch(url, buildOpts(authToken));
-    clearTimeout(timeoutId);
     if (res.status === 401 && supabaseRefreshToken) {
+      clearTimeout(timeoutId);              // l'attente du renouvellement ne compte pas
       const refreshed = await refreshSupabaseToken();
-      if (refreshed) res = await fetch(url, buildOpts(supabaseToken));
+      if (refreshed) {
+        timeoutId = setTimeout(() => controller.abort(), delai);
+        res = await fetch(url, buildOpts(supabaseToken));
+      }
     }
+    // Le serveur a repondu. Lecture du corps : 5 minutes au plus, pour qu'une
+    // connexion qui se fige ne garde jamais une place de lecture.
+    clearTimeout(timeoutId);
+    timeoutId = setTimeout(() => controller.abort(), 300000);
     if (!res.ok) {
       const errText = await res.text().catch(() => '');
       console.error(`Supabase ${method} ${table} error ${res.status}:`, errText);
-      if (throwOnError) throw new Error(`${res.status}: ${errText}`);
+      if (_s33EstPanne(res.status, errText)) _s33ServeurEchec(table); else _s33ServeurOk();
+      if (throwOnError) { erreurHttp = true; throw new Error(`${res.status}: ${errText}`); }
       if (method !== 'GET') s33WriteFailToast(table);
+      return (method === 'GET' || prefer === 'return=representation') ? [] : false;
     }
-    if (method === 'GET' || buildOpts(authToken).headers['Prefer'] === 'return=representation') {
-      return res.ok ? res.json() : [];
-    }
-    return res.ok;
+    _s33ServeurOk();
+    if (method === 'GET' || prefer === 'return=representation') return await res.json();
+    return true;
   } catch(e) {
-    clearTimeout(timeoutId);
+    if (erreurHttp) throw e;
+    _s33ServeurEchec(table);
     if (e.name === 'AbortError') {
       console.warn(`[sbFetch] Timeout (>${Math.round(delai / 1000)}s) sur la table "${table}" — données ignorées`);
       if (throwOnError) throw new Error(`Timeout: ${table}`);
@@ -6246,6 +6368,8 @@ async function sbFetch(table, method='GET', body=null, query='', throwOnError=fa
     console.error(`[sbFetch] Erreur réseau sur "${table}":`, e.message);
     if (method !== 'GET') s33WriteFailToast(table);
     return method === 'GET' ? [] : false;
+  } finally {
+    clearTimeout(timeoutId);
   }
 }
 
@@ -6271,7 +6395,7 @@ async function sbGet(table, query='') { return sbFetch(table, 'GET', null, query
 // reste donc correct quelle que soit la valeur du plafond, ou s'il n'y en a pas.
 // La requete doit porter un tri stable (ex. &order=id) pour ne ni sauter ni
 // repeter de lignes.
-async function sbGetAll(table, query = '', pageSize = 1000) {
+async function sbGetAll(table, query = '', pageSize = 1000, strict = false) {
   const sep = query.indexOf('?') === -1 ? '?' : '&';
   const out = [];
   let offset = 0;
@@ -6282,7 +6406,9 @@ async function sbGetAll(table, query = '', pageSize = 1000) {
     } catch(e) {
       // Une page en erreur apres des pages reussies donnerait une liste
       // tronquee sans le dire : on remonte l'erreur plutot que de mentir.
-      if (out.length) throw e;
+      // « strict » : meme la premiere page ratee remonte (loadDB garde alors
+      // les donnees qu'il avait, au lieu d'une liste vide).
+      if (out.length || strict) throw e;
       return [];
     }
     if (!Array.isArray(page) || page.length === 0) break;
@@ -6789,47 +6915,100 @@ function _pingSupabaseKeepAlive() {
 // Lancer le ping en arrière-plan 3 secondes après le chargement
 setTimeout(_pingSupabaseKeepAlive, 3000);
 
+// Vrai des que l'equipe, les projets et les clients ont ete lus une fois pour
+// la personne connectee. Tant que c'est faux, l'app n'a rien a montrer.
+let _s33DbPrete = false;
+let _s33DbPourQui = null;
+window._s33ChargementOk = false;   // le dernier loadDB() a-t-il tout lu ?
+
+// Deconnexion, ou autre personne sur le meme poste : loadDB() garde les
+// donnees d'une table qui ne repond pas, il ne faut donc jamais garder celles
+// de la personne precedente.
+function s33DbVider() {
+  Object.keys(db).forEach(k => {
+    const v = db[k];
+    if (Array.isArray(v)) db[k] = [];
+    else if (v && typeof v === 'object') db[k] = {};
+  });
+  db.invoiceCounter = 1;
+  db.devisCounter = 1;
+  _s33DbPrete = false;
+  _s33DbPourQui = null;
+  window._s33ChargementOk = false;
+}
+
+let _s33MuetToastLe = 0;
+function s33ToastServeurMuet(partiel) {
+  const t = Date.now();
+  if (t - _s33MuetToastLe < 20000) return;
+  _s33MuetToastLe = t;
+  const msg = navigator.onLine === false ? 'Pas de connexion internet — affichage non actualisé'
+    : _s33SessionPerdue ? 'Session expirée — déconnectez-vous, puis reconnectez-vous'
+    : partiel ? 'Le serveur répond mal — certaines données ne sont pas à jour'
+    : 'Le serveur ne répond pas — affichage non actualisé';
+  try { toast(msg); } catch(_) {}
+}
+
+// Renvoie true si tout a ete lu, false sinon — sans jamais lever d'erreur.
+// Une table qui n'a pas repondu GARDE les donnees qu'elle avait : avant, un
+// serveur muet vidait toute l'app (plus un projet, plus un client) et
+// « Actualiser » annoncait quand meme « Donnees actualisees ».
 async function loadDB() {
+  let toutLu = false;
   try {
     showLoadingOverlay(true);
     // ── Promise.allSettled : une table en panne ne bloque plus le chargement ──
     const TABLE_NAMES = ['clients','projects','invoices','library','devis','charges','entrees','media','app_config','user_tasks','daily_reports','conges','user_profiles','team_members','dashboard_config','contacts_pro','mat_suppliers','mat_materials','bureau_incidents','concours','calendar_events','activity_log','generated_documents'];
+    // Lectures « strictes » : un echec leve une erreur au lieu de renvoyer une
+    // liste vide, qu'on ne pourrait pas distinguer d'une table vraiment vide.
+    const lire = (table, query) => sbFetch(table, 'GET', null, query || '', true);
     const _settled = await Promise.allSettled([
-      sbGet('clients', '?deleted_at=is.null&order=id'),
-      sbGet('projects', '?deleted_at=is.null&order=id'),
-      sbGet('invoices', '?deleted_at=is.null&order=id'),
-      sbGet('library', '?order=id'),
-      sbGet('devis', '?deleted_at=is.null&order=id'),
-      sbGet('charges', '?order=id'),
-      sbGet('entrees', '?order=id'),
-      sbGetAll('media', '?deleted_at=is.null&select=id,name,project_id,type,is_pdf,is_project_doc,is_general,added_at,added_by,mime,url,file_path,folder,category,doc_type,size,year,client_visible&order=id'),
-      sbGet('app_config'),
-      sbGet('user_tasks', '?order=created_at'),
-      sbGet('daily_reports', '?order=submitted_at.desc'),
-      sbGet('conges', '?order=created_at.desc'),
-      sbGet('user_profiles', '?order=user_id'),
-      sbGet('team_members', '?order=id'),
-      sbGet('dashboard_config', `?user_id=eq.${currentUser?.id || ''}`),
-      sbGet('contacts_pro', '?order=category,name'),
-      sbGet('mat_suppliers', '?order=name'),
-      sbGet('mat_materials', '?order=category,name'),
-      sbGet('bureau_incidents', '?order=reported_at.desc'),
-      sbGet('concours', '?order=created_at.desc'),
-      sbGet('calendar_events', '?order=date'),
-      sbGet('activity_log', '?order=created_at.desc&limit=50'),
-      sbGet('generated_documents', '?select=id,project_id,doc_type,version,title,metadata,created_by,created_at&order=created_at.desc')
+      lire('clients', '?deleted_at=is.null&order=id'),
+      lire('projects', '?deleted_at=is.null&order=id'),
+      lire('invoices', '?deleted_at=is.null&order=id'),
+      lire('library', '?order=id'),
+      lire('devis', '?deleted_at=is.null&order=id'),
+      lire('charges', '?order=id'),
+      lire('entrees', '?order=id'),
+      sbGetAll('media', '?deleted_at=is.null&select=id,name,project_id,type,is_pdf,is_project_doc,is_general,added_at,added_by,mime,url,file_path,folder,category,doc_type,size,year,client_visible&order=id', 1000, true),
+      lire('app_config'),
+      lire('user_tasks', '?order=created_at'),
+      lire('daily_reports', '?order=submitted_at.desc'),
+      lire('conges', '?order=created_at.desc'),
+      lire('user_profiles', '?order=user_id'),
+      lire('team_members', '?order=id'),
+      lire('dashboard_config', `?user_id=eq.${currentUser?.id || ''}`),
+      lire('contacts_pro', '?order=category,name'),
+      lire('mat_suppliers', '?order=name'),
+      lire('mat_materials', '?order=category,name'),
+      lire('bureau_incidents', '?order=reported_at.desc'),
+      lire('concours', '?order=created_at.desc'),
+      lire('calendar_events', '?order=date'),
+      lire('activity_log', '?order=created_at.desc&limit=50'),
+      lire('generated_documents', '?select=id,project_id,doc_type,version,title,metadata,created_by,created_at&order=created_at.desc')
     ]);
+    // null = la table n'a pas repondu : on ne touche pas a ce qu'on avait
+    const _echecs = [];
     const _vals = _settled.map((r, i) => {
       if (r.status === 'rejected') {
         console.warn(`[loadDB] Table "${TABLE_NAMES[i]}" en erreur :`, r.reason);
-        return [];
+        _echecs.push(TABLE_NAMES[i]);
+        return null;
       }
-      return r.value || [];
+      return Array.isArray(r.value) ? r.value : [];
     });
     const [clients, projects, invoices, library, devis, charges, entrees, media, config, userTasks, dailyReports, conges, userProfiles, teamMembers, dashboardConfigRows, contactsPro, matSuppliers, matMaterials, bureauIncidents, concoursRows, calendarEventsRows, activityLogRows, generatedDocsRows] = _vals;
 
-    db.clients = clients.map(c => ({...c, id: c.id, links: c.links || [], communications: c.communications || []}));
-    db.projects = projects.map(p => ({
+    // L'essentiel a-t-il ete lu ? On le note avant tout traitement : une
+    // erreur plus bas ne doit pas enfermer la personne sur l'ecran d'attente.
+    const dejaPrete = _s33DbPrete;
+    if (teamMembers && projects && clients) {
+      _s33DbPrete = true;
+      _s33DbPourQui = currentUser ? currentUser.id : null;
+    }
+
+    if (clients) db.clients = clients.map(c => ({...c, id: c.id, links: c.links || [], communications: c.communications || []}));
+    if (projects) db.projects = projects.map(p => ({
       ...p, id: p.id,
       clientId: p.client_id,
       tasks: p.tasks || [],
@@ -6837,14 +7016,14 @@ async function loadDB() {
       // Merge from localStorage if DB column doesn't have value yet
       assigned_to: p.assigned_to || localStorage.getItem('s33_assigned_' + p.id) || null
     }));
-    db.invoices = invoices.map(i => ({
+    if (invoices) db.invoices = invoices.map(i => ({
       ...i, id: i.id,
       clientId: i.client_id,
       projectId: i.project_id,
       payment_method: i.payment_method || localStorage.getItem('s33_paymethod_' + i.id) || null
     }));
-    db.library = library.map(l => ({...l, id: l.id, desc: l.description}));
-    db.devis = devis.map(d => ({
+    if (library) db.library = library.map(l => ({...l, id: l.id, desc: l.description}));
+    if (devis) db.devis = devis.map(d => ({
       ...d, id: d.id,
       clientName: d.client_name,
       dateVal: d.date_val,
@@ -6852,23 +7031,27 @@ async function loadDB() {
       savedAt: d.saved_at,
       phases: d.phases || []
     }));
-    db.charges = charges;
-    db.entrees = entrees.map(e => ({...e, clientId: e.client_id}));
-    db.media = media.map(m => ({...m, isPDF: m.is_pdf, isGeneral: m.is_general, addedAt: m.added_at, projectId: m.project_id}));
-    db.userTasks = (userTasks || []).map(t => ({...t, userId: t.user_id}));
-    db.dailyReports = (dailyReports || []);
-    db.conges = (conges || []);
-    db.userProfiles = (userProfiles || []);
-    db.teamMembers = (teamMembers || []);
-    db.dashboardConfig = (dashboardConfigRows && dashboardConfigRows.length > 0) ? dashboardConfigRows[0] : {};
-    db.contactsPro   = (contactsPro  || []).map(c => ({...c, project_ids: c.project_ids || []}));
-    db.matSuppliers  = (matSuppliers  || []);
-    db.matMaterials  = (matMaterials  || []).map(m => ({...m, project_ids: m.project_ids || []}));
-    db.incidents     = (bureauIncidents || []);
-    db.concours      = (concoursRows   || []);
-    db.calEvents     = (calendarEventsRows || []);
-    db.activityLog   = (activityLogRows   || []);
-    db.generatedDocs = (generatedDocsRows  || []);
+    if (charges) db.charges = charges;
+    if (entrees) db.entrees = entrees.map(e => ({...e, clientId: e.client_id}));
+    if (media) db.media = media.map(m => ({...m, isPDF: m.is_pdf, isGeneral: m.is_general, addedAt: m.added_at, projectId: m.project_id}));
+    if (userTasks) db.userTasks = userTasks.map(t => ({...t, userId: t.user_id}));
+    if (dailyReports) db.dailyReports = dailyReports;
+    if (conges) db.conges = conges;
+    if (userProfiles) db.userProfiles = userProfiles;
+    if (teamMembers) db.teamMembers = teamMembers;
+    if (dashboardConfigRows) db.dashboardConfig = dashboardConfigRows.length > 0 ? dashboardConfigRows[0] : {};
+    if (contactsPro) db.contactsPro = contactsPro.map(c => ({...c, project_ids: c.project_ids || []}));
+    if (matSuppliers) db.matSuppliers = matSuppliers;
+    if (matMaterials) db.matMaterials = matMaterials.map(m => ({...m, project_ids: m.project_ids || []}));
+    if (bureauIncidents) db.incidents = bureauIncidents;
+    if (concoursRows) db.concours = concoursRows;
+    if (calendarEventsRows) db.calEvents = calendarEventsRows;
+    if (activityLogRows) db.activityLog = activityLogRows;
+    if (generatedDocsRows) db.generatedDocs = generatedDocsRows;
+    // Premier chargement : une table qui n'a pas repondu reste une liste vide
+    ['userTasks', 'dailyReports', 'conges', 'userProfiles', 'teamMembers', 'contactsPro', 'matSuppliers', 'matMaterials', 'incidents', 'concours', 'calEvents', 'activityLog', 'generatedDocs'].forEach(k => {
+      if (!Array.isArray(db[k])) db[k] = [];
+    });
 
     // Pre-index finance data for fast month lookup
     db._chargesIdx = {};
@@ -6921,22 +7104,31 @@ async function loadDB() {
       }
     }
 
-    const invConf = config.find(c => c.key === 'invoice_counter');
-    const devConf = config.find(c => c.key === 'devis_counter');
-    db.invoiceCounter = invConf ? parseInt(invConf.value) : 1;
-    db.devisCounter = devConf ? parseInt(devConf.value) : 1;
+    if (config) {
+      const invConf = config.find(c => c.key === 'invoice_counter');
+      const devConf = config.find(c => c.key === 'devis_counter');
+      db.invoiceCounter = invConf ? parseInt(invConf.value) : 1;
+      db.devisCounter = devConf ? parseInt(devConf.value) : 1;
+    }
 
     // NE PLUS SEMER LA DÉMO : l'app est en production. Une connexion en
     // échec renvoie des listes vides, et l'ancien « seed if empty »
     // réinjectait clients/charges/bibliothèque de démonstration à chaque
     // coupure réseau (doublons constatés en juillet 2026).
 
+    toutLu = _echecs.length === 0;
     showLoadingOverlay(false);
+    // Au tout premier chargement rate, c'est l'ecran « Le serveur ne repond
+    // pas » qui le dit (s33EntrerDansApp) ; ensuite, un message court.
+    if (!toutLu && (dejaPrete || _s33DbPrete)) s33ToastServeurMuet(_echecs.length < TABLE_NAMES.length);
   } catch(e) {
     console.error('Supabase load error:', e);
     showLoadingOverlay(false);
-    toast('Erreur de connexion — vérifiez votre connexion internet');
+    toutLu = false;
+    if (_s33DbPrete) s33ToastServeurMuet(false);
   }
+  window._s33ChargementOk = toutLu;
+  return toutLu;
 }
 
 // Les compteurs de factures et de devis ne sont plus renvoyes d'ici : un
@@ -7130,7 +7322,27 @@ function commentAvatarHTML(authorName, size = 28) {
   return `<div style="width:${size}px;height:${size}px;border-radius:50%;background:var(--gold);display:flex;align-items:center;justify-content:center;font-size:${font}px;font-weight:800;color:#fff;flex-shrink:0;">${ini}</div>`;
 }
 
+// Une seule demande de connexion a la fois. Les 8 et 9 decembre 2026, le
+// serveur etait lent et rien ne s'affichait : on retouchait « Acceder » (35
+// demandes en une minute depuis un seul telephone). Chaque demande fait
+// verifier le mot de passe par le serveur, ce qui lui coute cher.
+let _s33LoginEnCours = false;
+let _s33LoginBloqueJusqua = 0;
+function _s33LoginBouton(actif, texte) {
+  const b = document.getElementById('auth-btn');
+  if (!b) return;
+  b.disabled = !actif;
+  b.textContent = texte || 'Accéder';
+}
+// Apres un echec du serveur : quelques secondes sans nouvel essai
+function _s33LoginPause(ms) {
+  _s33LoginBloqueJusqua = Date.now() + ms;
+  _s33LoginBouton(false);
+  setTimeout(() => { if (!_s33LoginEnCours && Date.now() >= _s33LoginBloqueJusqua) _s33LoginBouton(true); }, ms + 50);
+}
+
 async function login() {
+  if (_s33LoginEnCours || _s33RepriseEnCours || Date.now() < _s33LoginBloqueJusqua) return;
   const raw = document.getElementById('auth-user').value.trim();
   const p = document.getElementById('auth-pass').value;
   const errEl = document.getElementById('auth-error');
@@ -7143,34 +7355,59 @@ async function login() {
   const u = (raw.includes('@') ? raw.split('@')[0] : raw).toLowerCase();
 
   let resolvedUser = null;
+  let pause = 0;   // > 0 : le serveur est en difficulte, on bloque le bouton un moment
 
-  // ── Login via Supabase Auth uniquement ──
+  _s33LoginEnCours = true;
+  _s33LoginBouton(false, 'Connexion…');
   try {
-    const res = await fetch(`${SUPABASE_URL}/auth/v1/token?grant_type=password`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'apikey': SUPABASE_KEY },
-      body: JSON.stringify({ email, password: p })
-    });
-    if (res.ok) {
-      const data = await res.json();
-      supabaseToken = data.access_token;
-      supabaseRefreshToken = data.refresh_token || null;
-      scheduleTokenRefresh(data.expires_in || 3600);
-      resolvedUser = s33UtilisateurDepuis(data.user, email);
-      // Rester connectee : cochee, le jeton de renouvellement reste sur
-      // l'appareil ; sinon, rien n'y est garde (PC partage du bureau)
-      const rester = document.getElementById('auth-rester');
-      s33SessionChoix(!!(rester && rester.checked));
-    } else {
-      const errData = await res.json().catch(() => ({}));
-      if (res.status === 400) errEl.textContent = 'Email ou mot de passe incorrect.';
-      else errEl.textContent = 'Erreur de connexion. Réessayez.';
+    // ── Login via Supabase Auth uniquement ──
+    const ctl = new AbortController();
+    const minuteur = setTimeout(() => ctl.abort(), 25000);
+    try {
+      const res = await fetch(`${SUPABASE_URL}/auth/v1/token?grant_type=password`, {
+        method: 'POST',
+        signal: ctl.signal,
+        headers: { 'Content-Type': 'application/json', 'apikey': SUPABASE_KEY },
+        body: JSON.stringify({ email, password: p })
+      });
+      if (res.ok) {
+        const data = await res.json();
+        supabaseToken = data.access_token;
+        supabaseRefreshToken = data.refresh_token || null;
+        _s33RefreshPauseJusqua = 0;
+        _s33SessionPerdue = false;
+        scheduleTokenRefresh(data.expires_in || 3600);
+        resolvedUser = s33UtilisateurDepuis(data.user, email);
+        // Rester connectee : cochee, le jeton de renouvellement reste sur
+        // l'appareil ; sinon, rien n'y est garde (PC partage du bureau)
+        const rester = document.getElementById('auth-rester');
+        s33SessionChoix(!!(rester && rester.checked));
+      } else if (res.status === 400) {
+        errEl.textContent = 'Email ou mot de passe incorrect.';
+      } else if (res.status === 429) {
+        errEl.textContent = 'Trop d\'essais. Attendez une minute.';
+        pause = 20000;
+      } else if (res.status >= 500) {
+        errEl.textContent = 'Le serveur ne répond pas pour le moment. Réessayez dans une minute.';
+        pause = 8000;
+      } else {
+        errEl.textContent = 'Erreur de connexion. Réessayez.';
+      }
+    } catch(e) {
+      // Delai depasse ou reseau coupe
+      errEl.textContent = navigator.onLine === false
+        ? 'Pas de connexion internet. Vérifiez votre connexion.'
+        : 'Le serveur ne répond pas pour le moment. Réessayez dans une minute.';
+      pause = 8000;
+    } finally {
+      clearTimeout(minuteur);
     }
-  } catch(e) {
-    errEl.textContent = 'Impossible de joindre le serveur. Vérifiez votre connexion.';
-  }
 
-  if (resolvedUser) await s33EntrerDansApp(resolvedUser);
+    if (resolvedUser) await s33EntrerDansApp(resolvedUser);
+  } finally {
+    _s33LoginEnCours = false;
+    if (pause) _s33LoginPause(pause); else _s33LoginBouton(true);
+  }
 }
 
 // L'utilisatrice, a partir du compte renvoye par Supabase Auth
@@ -7203,45 +7440,81 @@ function s33SessionMemoriser() {
   try { localStorage.setItem(S33_SESSION_CLE, JSON.stringify({ r: supabaseRefreshToken, le: Date.now() })); } catch (_) {}
 }
 // A l'ouverture : si une session est gardee, on la reprend sans mot de passe
+let _s33RepriseEnCours = false;
 async function s33ReprendreSession() {
+  if (_s33RepriseEnCours || _s33LoginEnCours) return false;
   let s = null;
   try { s = JSON.parse(localStorage.getItem(S33_SESSION_CLE) || 'null'); } catch (_) {}
   if (!s || !s.r) return false;
+  _s33RepriseEnCours = true;
+  const errEl = document.getElementById('auth-error');
+  if (errEl) errEl.textContent = '';
   showLoadingOverlay(true);
+  let data = null;
+  const ctl = new AbortController();
+  const minuteur = setTimeout(() => ctl.abort(), 20000);
   try {
     const res = await fetch(`${SUPABASE_URL}/auth/v1/token?grant_type=refresh_token`, {
       method: 'POST',
+      signal: ctl.signal,
       headers: { 'Content-Type': 'application/json', 'apikey': SUPABASE_KEY },
       body: JSON.stringify({ refresh_token: s.r })
     });
-    if (!res.ok) {
+    if (res.ok) data = await res.json();
+    else if (res.status === 400 || res.status === 401) {
       // Jeton expire ou revoque : on oublie la session, retour au mot de passe
-      if (res.status === 400 || res.status === 401) { try { localStorage.removeItem(S33_SESSION_CLE); } catch (_) {} }
-      showLoadingOverlay(false);
-      return false;
-    }
-    const data = await res.json();
+      try { localStorage.removeItem(S33_SESSION_CLE); } catch (_) {}
+    } else s33RepriseMuette();   // serveur en difficulte : la session reste gardee
+  } catch (e) {
+    // Pas de reseau ou serveur muet : la session reste gardee, on reessaiera
+    console.warn('[session] reprise impossible', e);
+    s33RepriseMuette();
+  } finally {
+    clearTimeout(minuteur);
+  }
+  if (!data) {
+    showLoadingOverlay(false);
+    _s33RepriseEnCours = false;
+    return false;
+  }
+  try {
     supabaseToken = data.access_token;
     supabaseRefreshToken = data.refresh_token || s.r;
+    _s33RefreshPauseJusqua = 0;
+    _s33SessionPerdue = false;
     scheduleTokenRefresh(data.expires_in || 3600);
     _s33Rester = true;
     s33SessionMemoriser();
     await s33EntrerDansApp(s33UtilisateurDepuis(data.user));
     return true;
-  } catch (e) {
-    // Pas de reseau : la session reste gardee, on reessaiera
-    console.warn('[session] reprise impossible', e);
-    showLoadingOverlay(false);
-    return false;
+  } finally {
+    _s33RepriseEnCours = false;
   }
+}
+// La session gardee n'a pas pu etre reprise parce que le serveur ne repond
+// pas : on le dit, avec « Reessayer ». Le formulaire reste disponible.
+function s33RepriseMuette() {
+  const errEl = document.getElementById('auth-error');
+  if (!errEl) return;
+  errEl.innerHTML = (navigator.onLine === false ? 'Pas de connexion internet.' : 'Le serveur ne répond pas pour le moment.')
+    + '<button type="button" onclick="s33ReprendreSession()">Réessayer</button>';
 }
 
 async function s33EntrerDansApp(resolvedUser) {
+    // Autre personne sur le meme poste : rien ne reste de la precedente
+    if (_s33DbPourQui && String(_s33DbPourQui) !== String(resolvedUser.id)) s33DbVider();
     currentUser = resolvedUser;
     window.currentUser = resolvedUser; // expose for Sprint 2 IIFEs that run outside script #1 scope
     document.getElementById('auth-screen').style.display = 'none';
     document.getElementById('app').style.display = 'block';
     await loadDB();
+    if (!_s33DbPrete) {
+      // Ni l'equipe, ni les projets, ni les clients n'ont pu etre lus : une
+      // app vide ferait croire que tout a disparu. On le dit, et on s'arrete.
+      s33EcranServeurMuet(true);
+      return false;
+    }
+    s33EcranServeurMuet(false);
     preloadLogo();
     renderAll();
     updateUIForUser();
@@ -7254,10 +7527,43 @@ async function s33EntrerDansApp(resolvedUser) {
     s33PaintNudge();
     try { s33OuvrirDestinationNotif(); } catch(e) { console.warn('[notif] destination', e); }
     setTimeout(() => s33SendDiag('apres-connexion'), 5000);
+    return true;
+}
+
+// Ecran d'attente quand rien n'a pu etre lu a l'ouverture. Il couvre tout
+// (boutons flottants compris) ; pendant un nouvel essai, son bouton affiche
+// « Nouvel essai… ».
+function s33EcranServeurMuet(montrer) {
+  const ancien = document.getElementById('s33-serveur-muet');
+  if (ancien) ancien.remove();
+  if (!montrer) return;
+  const horsLigne = navigator.onLine === false;
+  const el = document.createElement('div');
+  el.id = 's33-serveur-muet';
+  el.style.cssText = 'position:fixed;inset:0;z-index:10500;background:var(--bg);display:flex;align-items:center;justify-content:center;padding:24px;';
+  el.innerHTML =
+    '<div style="max-width:360px;text-align:center;">' +
+      '<span class="mi" style="font-size:46px;color:var(--gold);">cloud_off</span>' +
+      '<div style="font-size:18px;font-weight:800;margin:10px 0 8px;color:var(--text);">' +
+        (horsLigne ? 'Pas de connexion internet' : 'Le serveur ne répond pas pour le moment') + '</div>' +
+      '<div style="font-size:13.5px;line-height:1.55;color:var(--text-dim);margin-bottom:18px;">' +
+        (horsLigne ? 'Vérifiez votre connexion, puis réessayez.' : 'Vos données ne sont pas perdues. Attendez une minute, puis réessayez.') + '</div>' +
+      '<button class="btn btn-gold" id="s33-muet-reessayer" onclick="s33ReessayerOuverture()" style="justify-content:center;min-width:160px;">Réessayer</button>' +
+      '<div style="margin-top:16px;"><a href="#" onclick="event.preventDefault();logout();" style="font-size:12px;color:var(--text-dim);">Revenir à l\'écran de connexion</a></div>' +
+    '</div>';
+  document.body.appendChild(el);
+}
+async function s33ReessayerOuverture() {
+  const b = document.getElementById('s33-muet-reessayer');
+  if (!currentUser || (b && b.disabled)) return;
+  if (b) { b.disabled = true; b.textContent = 'Nouvel essai…'; }
+  _s33ServeurOk();   // demande explicite : on retente vraiment, sans attendre le coupe-circuit
+  await s33EntrerDansApp(currentUser);
 }
 
 document.getElementById('auth-pass').addEventListener('keydown', e => {
-  if (e.key === 'Enter') login();
+  // e.repeat : une touche Entree maintenue relancait la demande en boucle
+  if (e.key === 'Enter' && !e.repeat) login();
 });
 
 async function logout() {
@@ -7265,6 +7571,9 @@ async function logout() {
   if (window._reportPollInterval) { clearInterval(window._reportPollInterval); window._reportPollInterval = null; }
   // Révoquer le token Supabase si on était connecté via vrai auth
   if (_tokenRefreshTimer) { clearTimeout(_tokenRefreshTimer); _tokenRefreshTimer = null; }
+  _s33TokenExpireA = 0;
+  _s33RefreshPauseJusqua = 0;
+  _s33SessionPerdue = false;
   if (supabaseToken) {
     fetch(`${SUPABASE_URL}/auth/v1/logout`, {
       method: 'POST',
@@ -7275,6 +7584,8 @@ async function logout() {
   }
   currentUser = null;
   window.currentUser = null;
+  s33DbVider();                 // rien ne reste pour la personne suivante sur ce poste
+  s33EcranServeurMuet(false);
   document.getElementById('app').style.display = 'none';
   document.getElementById('auth-screen').style.display = 'flex';
   document.getElementById('auth-user').value = '';
@@ -35841,20 +36152,46 @@ window.openVisitReport = function(pid) {
   const LOTS = ['Gros œuvre', 'Étanchéité', 'Électricité', 'Plomberie', 'Menuiserie', 'Revêtements', 'Peinture', 'Climatisation', 'Aménagements ext.', 'Autre'];
 
   // ── Chargement ──────────────────────────────────────────────────
+  // Les PV (avec leurs photos : 2,3 Mo en decembre 2026) ne se chargent qu'a
+  // l'entree dans la page PV ou a l'ouverture d'un PV, plus a chaque ouverture
+  // de l'app. Lecture ratee : on garde ce qu'on avait et _loaded reste faux,
+  // pour reessayer a la prochaine entree — une liste vide prise pour vraie
+  // ferait renumeroter un nouveau PV en « PV-01 ».
+  let _pourQui = null;         // personne pour qui _pvs a ete charge
   async function loadAll(force) {
     if (_loaded && !force) return;
-    const [pvs, res] = await Promise.all([
-      sbGet('pv_chantier', '?deleted_at=is.null&order=id.desc').catch(() => []),
-      sbGet('chantier_reserves', '?order=id.desc').catch(() => [])
-    ]);
-    _pvs = Array.isArray(pvs) ? pvs : [];
-    _res = Array.isArray(res) ? res : [];
-    _loaded = true;
+    try {
+      const [pvs, res] = await Promise.all([
+        sbFetch('pv_chantier', 'GET', null, '?deleted_at=is.null&order=id.desc', true),
+        sbFetch('chantier_reserves', 'GET', null, '?order=id.desc', true)
+      ]);
+      _pvs = Array.isArray(pvs) ? pvs : [];
+      _res = Array.isArray(res) ? res : [];
+      _loaded = true;
+      _pourQui = moiId();
+    } catch (e) {
+      console.warn('[PV] chargement impossible', e);
+      if (!_loaded) toast('PV non chargés — le serveur ne répond pas. Réessayez dans un instant.');
+    }
+    updateNavBadge();
+  }
+  function moiId() { return window.currentUser ? String(window.currentUser.id) : null; }
+
+  // Compteur « PV a valider » de l'admin : une lecture legere (les seuls
+  // identifiants), au plus une fois toutes les 30 secondes.
+  let _nbAttente = 0, _nbAttenteLe = 0;
+  async function compterAttente() {
+    if (!isAdmin() || Date.now() - _nbAttenteLe < 30000) return;
+    _nbAttenteLe = Date.now();
+    try {
+      const rows = await sbFetch('pv_chantier', 'GET', null, '?statut=eq.attente&deleted_at=is.null&select=id', true);
+      _nbAttente = Array.isArray(rows) ? rows.length : 0;
+    } catch (_) { _nbAttenteLe = 0; return; }
     updateNavBadge();
   }
 
   function updateNavBadge() {
-    const n = isAdmin() ? _pvs.filter(p => p.statut === 'attente').length : 0;
+    const n = !isAdmin() ? 0 : (_loaded ? _pvs.filter(p => p.statut === 'attente').length : _nbAttente);
     ['nav-pvch-badge', 'mnav-pvch-badge'].forEach(id => {
       const b = document.getElementById(id);
       if (b) { b.textContent = n; b.style.display = n > 0 ? 'inline-flex' : 'none'; }
@@ -36088,6 +36425,12 @@ window.openVisitReport = function(pid) {
 
   // ── Éditeur de PV ───────────────────────────────────────────────
   window.s33PvNew = function() {
+    if (!_loaded) {
+      // Liste des PV non lue : le numero du nouveau PV serait faux
+      toast('PV non chargés — le serveur ne répond pas. Réessayez dans un instant.');
+      loadAll().then(() => { if (_loaded) renderContent(); }).catch(() => {});
+      return;
+    }
     const now = new Date();
     _cur = {
       id: null, project_id: null, num: null, ref: '',
@@ -36110,6 +36453,7 @@ window.openVisitReport = function(pid) {
   // Depuis la fiche projet : un PV deja rattache au projet
   window.s33PvNouveauPour = async function(pid) {
     await loadAll();
+    if (!_loaded) return;   // PV non lus (message deja affiche) : pas de numero au hasard
     window.s33PvNew();
     _cur.project_id = parseInt(pid);
     _cur.num = nextRefFor(_cur.project_id);
@@ -36136,6 +36480,7 @@ window.openVisitReport = function(pid) {
   // les autres, au lieu d'un fichier a part que personne ne retrouvait.
   window.s33PvBrouillonTexte = async function(pid, texte) {
     await loadAll();
+    if (!_loaded) throw new Error('PV non chargés — le serveur ne répond pas');
     const num = nextRefFor(pid);
     const now = new Date();
     const ins = await sbInsertOrThrow('pv_chantier', {
@@ -37415,7 +37760,13 @@ window.openVisitReport = function(pid) {
     if (typeof _origUpdateUI === 'function') {
       window.updateUIForUser = function() {
         const r = _origUpdateUI.apply(this, arguments);
-        try { injectNav(); loadAll(true).catch(() => {}); } catch(_) {}
+        try {
+          injectNav();
+          // Autre personne sur le meme poste : rien ne reste de la precedente
+          if (_pourQui !== moiId()) { _pvs = []; _res = []; _loaded = false; _pourQui = moiId(); _nbAttente = 0; _nbAttenteLe = 0; }
+          updateNavBadge();
+          compterAttente();
+        } catch(_) {}
         return r;
       };
     }
@@ -39633,7 +39984,9 @@ window.openVisitReport = function(pid) {
       const pg = (typeof currentPage !== 'undefined' && currentPage) ? currentPage : 'dashboard';
       if (pg === 'project-detail' && typeof renderProjectDetailPage === 'function') renderProjectDetailPage();
       else if (typeof renderPage === 'function') renderPage(pg);
-      toast('Données actualisées ✓');
+      // Seulement si tout a vraiment ete relu ; sinon loadDB a deja dit que le
+      // serveur ne repond pas, et l'affichage garde les donnees d'avant.
+      if (window._s33ChargementOk) toast('Données actualisées ✓');
       // Au passage : vérifier s'il existe une nouvelle version de l'app
       try { const reg = await navigator.serviceWorker.getRegistration(); if (reg) reg.update(); } catch(_) {}
     } catch(e) { console.error('refresh', e); toast('Actualisation impossible — vérifie la connexion'); }

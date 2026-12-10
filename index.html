@@ -3407,7 +3407,7 @@
 // ═══ VERSION DE L'APP + DÉTECTION DE MISE À JOUR ═══
 // Le numéro de version est visible sur l'écran de connexion ; quand une
 // nouvelle version est publiée, une barre « Recharger » apparaît.
-const S33_BUILD = '2026-12-10.3 — Mes chantiers';
+const S33_BUILD = '2026-12-10.4 — Noms proteges a l affichage';
 (function() {
   const tag = document.getElementById('s33-build-tag');
   if (tag) tag.textContent = 'Version ' + S33_BUILD;
@@ -6762,6 +6762,12 @@ async function getMediaThumb(id) {
 }
 
 async function downloadDocById(id, name) {
+  // Le bouton ne donne plus que l'identifiant (un nom saisi n'entre pas dans un onclick) :
+  // le nom du fichier se retrouve ici.
+  if (!name) {
+    const doc = (db.media || []).find(m => String(m.id) === String(id));
+    name = (doc && doc.name) || 'document';
+  }
   const data = await getMediaData(id);
   if (!data) { toast('Fichier introuvable ou non chargé'); return; }
   // Storage file: URL starts with https:// → fetch as blob then trigger download
@@ -7375,10 +7381,10 @@ function avatarHTML(userId, size = 32, initials = null) {
   const ini   = initials || (user ? user.avatar : '??');
   const font  = Math.round(size * 0.38);
   if (photo) {
-    return `<img src="${photo}" alt="${ini}"
+    return `<img src="${escHTML(photo)}" alt="${escHTML(ini)}"
       style="width:${size}px;height:${size}px;border-radius:50%;object-fit:cover;flex-shrink:0;display:inline-block;">`;
   }
-  return `<div style="width:${size}px;height:${size}px;border-radius:50%;background:var(--surface2);display:flex;align-items:center;justify-content:center;font-size:${font}px;font-weight:600;color:var(--gold);flex-shrink:0;">${ini}</div>`;
+  return `<div style="width:${size}px;height:${size}px;border-radius:50%;background:var(--surface2);display:flex;align-items:center;justify-content:center;font-size:${font}px;font-weight:600;color:var(--gold);flex-shrink:0;">${escHTML(ini)}</div>`;
 }
 
 /**
@@ -7981,13 +7987,13 @@ function renderProjectDetailPage() {
     <div style="display:flex;align-items:center;gap:14px;margin-bottom:28px;flex-wrap:wrap;">
       <button onclick="navigate('projects')" style="background:var(--surface2);border:none;border-radius:var(--radius-pill);padding:9px 18px;font-family:'Inter',system-ui,-apple-system,sans-serif;font-size:13px;font-weight:600;cursor:pointer;color:var(--text);">← Projets</button>
       <div style="flex:1;">
-        <div style="font-size:22px;font-weight:800;color:var(--text);line-height:1.2;">${p.name}</div>
+        <div style="font-size:22px;font-weight:800;color:var(--text);line-height:1.2;">${escHTML(p.name)}</div>
         <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-top:4px;">
-          ${client ? `<span style="font-size:13px;color:var(--text-dim);">${client.name}</span>` : ''}
-          ${(()=>{ const names=getAssignees(p); return names.map(n=>{const u=USERS.find(x=>x.name===n);return `<span style="display:inline-flex;align-items:center;gap:6px;font-size:12px;color:var(--text-dim);background:var(--surface2);border:1px solid var(--border);border-radius:var(--radius-pill);padding:3px 10px 3px 5px;">${u?avatarHTML(u.id,18):''}<span>${n}</span></span>`;}).join(''); })()}
+          ${client ? `<span style="font-size:13px;color:var(--text-dim);">${escHTML(client.name)}</span>` : ''}
+          ${(()=>{ const names=getAssignees(p); return names.map(n=>{const u=USERS.find(x=>x.name===n);return `<span style="display:inline-flex;align-items:center;gap:6px;font-size:12px;color:var(--text-dim);background:var(--surface2);border:1px solid var(--border);border-radius:var(--radius-pill);padding:3px 10px 3px 5px;">${u?avatarHTML(u.id,18):''}<span>${escHTML(n)}</span></span>`;}).join(''); })()}
         </div>
       </div>
-      <span class="badge ${phaseColors[p.phase]||'badge-dim'}">${p.phase}</span>
+      <span class="badge ${phaseColors[p.phase]||'badge-dim'}">${escHTML(p.phase)}</span>
       ${p.archived ? `<span style="padding:6px 14px;background:#f0f4ff;color:#4a6fa5;border-radius:var(--radius-pill);font-size:11px;font-weight:700;letter-spacing:.05em;"><span class="mi mi-sm">inventory_2</span> ARCHIVÉ</span>` : ''}
       <button onclick="s33PvNouveauPour(${p.id})" style="padding:9px 16px;background:var(--surface2);color:var(--text);border:1px solid var(--border);border-radius:var(--radius-pill);font-family:'Inter',system-ui,-apple-system,sans-serif;font-size:12px;font-weight:600;cursor:pointer;"><span class="mi">fact_check</span> PV de chantier</button>
       ${isAdmin ? `<button onclick="openClientPortalShare(${p.id})" style="padding:9px 16px;background:var(--surface2);color:var(--text);border:1px solid var(--border);border-radius:var(--radius-pill);font-family:'Inter',system-ui,-apple-system,sans-serif;font-size:12px;font-weight:600;cursor:pointer;"><span class="mi">share</span> Espace client</button>` : ''}
@@ -8016,8 +8022,8 @@ function renderProjectDetailPage() {
       return `<div class="${cols}" style="margin-bottom:24px;">
       <div class="stat-card">
         <div class="stat-label">Client</div>
-        <div style="font-size:16px;font-weight:600;color:var(--text);margin-top:6px;">${client ? client.name : '—'}</div>
-        ${(()=>{ const names=getAssignees(p); if(!names.length) return ''; return '<div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:8px;">'+names.map(n=>{const u=USERS.find(x=>x.name===n);return `<span style="display:inline-flex;align-items:center;gap:5px;">${u?avatarHTML(u.id,20):''}<span style="font-size:12px;color:var(--text-dim);">${n}</span></span>`;}).join('')+'</div>'; })()}
+        <div style="font-size:16px;font-weight:600;color:var(--text);margin-top:6px;">${client ? escHTML(client.name) : '—'}</div>
+        ${(()=>{ const names=getAssignees(p); if(!names.length) return ''; return '<div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:8px;">'+names.map(n=>{const u=USERS.find(x=>x.name===n);return `<span style="display:inline-flex;align-items:center;gap:5px;">${u?avatarHTML(u.id,20):''}<span style="font-size:12px;color:var(--text-dim);">${escHTML(n)}</span></span>`;}).join('')+'</div>'; })()}
       </div>
       <div class="stat-card">
         <div class="stat-label">Avancement tâches</div>
@@ -8078,7 +8084,7 @@ function renderProjectDetailPage() {
         <span class="mi mi-lg" style="color:#3a5a9a;">tag</span>
         <div>
           <div style="font-size:11px;font-weight:600;color:#3a5a9a;letter-spacing:.05em;">N° DOSSIER ROKHASS</div>
-          <div style="font-size:16px;font-weight:800;color:var(--text);letter-spacing:.04em;">${p.num_rokhass}</div>
+          <div style="font-size:16px;font-weight:800;color:var(--text);letter-spacing:.04em;">${escHTML(p.num_rokhass)}</div>
         </div>
       </div>` : `
       <div style="display:inline-flex;align-items:center;gap:10px;background:var(--surface2);border:1px solid var(--border);border-radius:var(--radius-sm);padding:10px 18px;cursor:pointer;" onclick="editProject(${p.id})">
@@ -8117,14 +8123,14 @@ function renderProjectDetailPage() {
               <div style="background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);overflow:hidden;transition:box-shadow .2s;" onmouseover="this.style.boxShadow='var(--shadow-lg)'" onmouseout="this.style.boxShadow='none'">
                 ${(doc.is_pdf || (!doc.mime?.startsWith('image/') && doc.doc_type !== 'photo_chantier' && doc.doc_type !== 'plan_cadastral' && doc.doc_type))
                   ? `<div style="height:110px;background:var(--surface2);display:flex;align-items:center;justify-content:center;font-size:36px;">${typeIcons[doc.doc_type]||'<span class="mi mi-lg">description</span>'}</div>`
-                  : `<img src="" data-mid="${doc.id}" style="width:100%;height:110px;object-fit:cover;transition:opacity .3s;opacity:0;" alt="${doc.name}" onload="this.style.opacity=1">`
+                  : `<img src="" data-mid="${doc.id}" style="width:100%;height:110px;object-fit:cover;transition:opacity .3s;opacity:0;" alt="${escHTML(doc.name)}" onload="this.style.opacity=1">`
                 }
                 <div style="padding:8px 10px;">
-                  <div style="font-size:11px;font-weight:700;color:var(--text);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;" title="${doc.name}">${doc.name}</div>
-                  <div style="font-size:10px;color:var(--text-dim);margin-top:2px;">${typeLabels[doc.doc_type]||doc.doc_type}</div>
-                  <div style="font-size:10px;color:var(--text-faint);margin-top:1px;">${doc.size||''} · ${doc.added_at||''}</div>
+                  <div style="font-size:11px;font-weight:700;color:var(--text);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;" title="${escHTML(doc.name)}">${escHTML(doc.name)}</div>
+                  <div style="font-size:10px;color:var(--text-dim);margin-top:2px;">${escHTML(typeLabels[doc.doc_type]||doc.doc_type)}</div>
+                  <div style="font-size:10px;color:var(--text-faint);margin-top:1px;">${escHTML(doc.size||'')} · ${escHTML(doc.added_at||'')}</div>
                   <div style="display:flex;gap:5px;margin-top:8px;">
-                    <button onclick="downloadDocById(${doc.id},'${doc.name.replace(/'/g,"\\'")}')" style="flex:1;padding:4px;background:var(--surface2);border:none;border-radius:var(--radius-sm);font-family:'Inter',system-ui,-apple-system,sans-serif;font-size:10px;font-weight:600;cursor:pointer;color:var(--text);">⬇ Télécharger</button>
+                    <button onclick="downloadDocById(${doc.id})" style="flex:1;padding:4px;background:var(--surface2);border:none;border-radius:var(--radius-sm);font-family:'Inter',system-ui,-apple-system,sans-serif;font-size:10px;font-weight:600;cursor:pointer;color:var(--text);"><span class="mi mi-sm">download</span> Télécharger</button>
                     <button onclick="deleteProjectDoc(${p.id},${doc.id})" style="padding:4px 7px;background:#fff0f0;border:none;border-radius:var(--radius-sm);font-size:11px;cursor:pointer;color:#c0392b;"><span class="mi mi-sm">delete</span></button>
                   </div>
                 </div>
@@ -8168,7 +8174,7 @@ function renderProjectDetailPage() {
                   return `<div style="padding:10px 8px;border-bottom:1px solid var(--surface2);">
                     <div style="display:flex;align-items:center;gap:10px;">
                       <div style="flex:1;min-width:0;">
-                        <div style="font-size:13px;font-weight:${isDone?'400':'500'};color:var(--text);text-decoration:${isDone?'line-through':'none'};opacity:${isDone?'.5':'1'};">${t.name}</div>
+                        <div style="font-size:13px;font-weight:${isDone?'400':'500'};color:var(--text);text-decoration:${isDone?'line-through':'none'};opacity:${isDone?'.5':'1'};">${escHTML(t.name)}</div>
                         ${taskHasAssignee(t) ? `<div style="display:flex;align-items:center;gap:6px;margin-top:4px;">${taskAvatarsHTML(t, 18)}<span style="font-size:11px;color:var(--text-dim);">${escHTML(taskAssigneeNames(t).join(', '))}</span></div>` : ''}
                       </div>
                       ${taskDeadlineEditable(p.id, t.id, t.deadline, isDone)}
@@ -8188,8 +8194,8 @@ function renderProjectDetailPage() {
     <!-- Notes (compact) -->
     <div style="margin-top:20px;padding:14px 18px;background:var(--surface2);border-radius:var(--radius);border-left:3px solid var(--gold);">
       <div style="font-size:11px;font-weight:700;color:var(--text-dim);letter-spacing:.06em;text-transform:uppercase;margin-bottom:6px;">Notes</div>
-      <p style="font-size:12px;color:var(--text-dim);line-height:1.7;white-space:pre-wrap;margin:0;">${p.notes || '<span style="color:var(--text-faint)">Aucune note.</span>'}</p>
-      ${p.link ? `<a href="${p.link}" target="_blank" style="display:inline-flex;align-items:center;gap:5px;margin-top:10px;color:var(--gold);font-size:12px;font-weight:600;text-decoration:none;">Lien du projet →</a>` : ''}
+      <p style="font-size:12px;color:var(--text-dim);line-height:1.7;white-space:pre-wrap;margin:0;">${p.notes ? escHTML(p.notes) : '<span style="color:var(--text-faint)">Aucune note.</span>'}</p>
+      ${p.link ? `<a href="${escHTML(p.link)}" target="_blank" style="display:inline-flex;align-items:center;gap:5px;margin-top:10px;color:var(--gold);font-size:12px;font-weight:600;text-decoration:none;">Lien du projet →</a>` : ''}
     </div>
   `;
 }
@@ -8330,12 +8336,12 @@ function renderDashboard() {
         return `<div class="dash-alert-card" onclick="openProjectDetail(${p.id})">
           <div class="dash-alert-dot ${dotClass}"></div>
           <div style="flex:1;min-width:0;">
-            <div style="font-size:13px;font-weight:500;color:var(--text);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${p.name}</div>
+            <div style="font-size:13px;font-weight:500;color:var(--text);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${escHTML(p.name)}</div>
             <div style="font-size:11px;color:var(--text-faint);margin-top:2px;">${h.reasons.join(' · ')}</div>
           </div>
           <div style="display:flex;flex-direction:column;align-items:flex-end;gap:4px;flex-shrink:0;">
-            <span class="badge badge-dim" style="font-size:9px;">${p.phase}</span>
-            ${client ? `<span style="font-size:10px;color:var(--text-faint);">${client.name}</span>` : ''}
+            <span class="badge badge-dim" style="font-size:9px;">${escHTML(p.phase)}</span>
+            ${client ? `<span style="font-size:10px;color:var(--text-faint);">${escHTML(client.name)}</span>` : ''}
           </div>
         </div>`;
       }).join('');
@@ -8372,7 +8378,7 @@ function renderDashboard() {
           return `<div style="display:flex;align-items:center;gap:12px;padding:12px 16px;border-bottom:1px solid var(--surface2);">
             <span class="mi" style="font-size:18px;color:var(--gold);flex-shrink:0;">${icon}</span>
             <div style="flex:1;min-width:0;">
-              <div style="font-size:13px;color:var(--text);">${log.description}</div>
+              <div style="font-size:13px;color:var(--text);">${escHTML(log.description)}</div>
             </div>
             <div style="font-size:11px;color:var(--text-faint);flex-shrink:0;white-space:nowrap;">${timeLabel}</div>
           </div>`;
@@ -8399,10 +8405,10 @@ function renderDashboard() {
       const client = db.clients.find(c => c.id === p.clientId);
       return `<div class="task-item" style="cursor:pointer" onclick="openProjectDetail(${p.id})">
         <div style="flex:1">
-          <div style="font-size:13px;color:var(--text);font-weight:400;">${p.name}</div>
-          <div style="font-size:11px;color:var(--text-faint);margin-top:2px;">${client ? client.name : '—'}</div>
+          <div style="font-size:13px;color:var(--text);font-weight:400;">${escHTML(p.name)}</div>
+          <div style="font-size:11px;color:var(--text-faint);margin-top:2px;">${client ? escHTML(client.name) : '—'}</div>
         </div>
-        <span class="badge badge-dim">${p.phase}</span>
+        <span class="badge badge-dim">${escHTML(p.phase)}</span>
       </div>`;
     }).join('');
   }
@@ -8418,8 +8424,8 @@ function renderDashboard() {
       return `<div class="task-item">
         <div class="urgent-dot"></div>
         <div style="flex:1">
-          <div style="font-size:13px;color:var(--text);">${t.name}</div>
-          <div style="font-size:11px;color:var(--text-faint);margin-top:2px;">${proj ? proj.name : ''}</div>
+          <div style="font-size:13px;color:var(--text);">${escHTML(t.name)}</div>
+          <div style="font-size:11px;color:var(--text-faint);margin-top:2px;">${proj ? escHTML(proj.name) : ''}</div>
         </div>
         ${who ? `<span style="font-size:10.5px;font-weight:600;color:var(--text-dim);background:var(--surface2);border:1px solid var(--border);border-radius:99px;padding:3px 10px;flex-shrink:0;">${escHTML(who)}</span>` : ''}
       </div>`;
@@ -8518,18 +8524,18 @@ function renderProjectsGantt() {
         barHtml = `<div class="gantt-bar"
           style="left:${leftPct.toFixed(2)}%;width:${widthPct.toFixed(2)}%;background:${style.bg};border-color:${style.border};color:${style.text};"
           onclick="openProjectDetail('${p.id}')"
-          title="${p.name}"
-        >${p.name}</div>`;
+          title="${escHTML(p.name)}"
+        >${escHTML(p.name)}</div>`;
       }
     }
 
     html += `
       <div class="gantt-row">
         <div class="gantt-label">
-          <div style="font-weight:600;margin-bottom:2px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${p.name}</div>
+          <div style="font-weight:600;margin-bottom:2px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${escHTML(p.name)}</div>
           <div style="display:flex;align-items:center;gap:6px;margin-top:2px;">
-            ${clientName ? `<span style="font-size:10px;color:var(--text-faint);">${clientName}</span>` : ''}
-            <span style="font-size:9px;font-weight:700;color:${style.text};background:${style.bg};padding:1px 5px;border-radius:3px;">${p.phase}</span>
+            ${clientName ? `<span style="font-size:10px;color:var(--text-faint);">${escHTML(clientName)}</span>` : ''}
+            <span style="font-size:9px;font-weight:700;color:${style.text};background:${style.bg};padding:1px 5px;border-radius:3px;">${escHTML(p.phase)}</span>
           </div>
         </div>
         <div class="gantt-timeline">
@@ -8706,7 +8712,7 @@ function renderProjectFilters() {
     villeEl.innerHTML = villes.length
       ? `<button class="filter-chip ${projVilleFilter==='Tout'?'active':''}" onclick="setProjFilter('ville','Tout')"><span class="mi" style="font-size:12px;vertical-align:-2px;">location_on</span> Toutes les villes</button>` +
         villes.map(v =>
-          `<button class="filter-chip ${projVilleFilter===v?'active':''}" onclick="setProjFilter('ville','${v.replace(/'/g, "\\'")}')">${escHTML(v)} (${counts[v]})</button>`
+          `<button class="filter-chip ${projVilleFilter===v?'active':''}" onclick="setProjFilter('ville',${s33JsArg(v)})">${escHTML(v)} (${counts[v]})</button>`
         ).join('')
       : '';
   }
@@ -8938,13 +8944,13 @@ function makeProjectCard(p, small) {
       </div>
     </div>
     <div class="proj-card-client" style="display:flex;align-items:center;justify-content:space-between;gap:6px;">
-      <span>${client ? client.name : '—'}</span>
-      ${(()=>{ const names=getAssignees(p); if(!names.length) return ''; return '<span style="display:inline-flex;gap:-6px;align-items:center;" title="'+names.join(', ')+'">'+names.map((n,i)=>{const u=USERS.find(x=>x.name===n);return u?'<span style="display:inline-block;margin-left:'+( i>0?'-8':'0')+'px;border:2px solid var(--surface);border-radius:50%;">'+avatarHTML(u.id,34)+'</span>':''}).join('')+'</span>'; })()}
+      <span>${client ? escHTML(client.name) : '—'}</span>
+      ${(()=>{ const names=getAssignees(p); if(!names.length) return ''; return '<span style="display:inline-flex;gap:-6px;align-items:center;" title="'+escHTML(names.join(', '))+'">'+names.map((n,i)=>{const u=USERS.find(x=>x.name===n);return u?'<span style="display:inline-block;margin-left:'+( i>0?'-8':'0')+'px;border:2px solid var(--surface);border-radius:50%;">'+avatarHTML(u.id,34)+'</span>':''}).join('')+'</span>'; })()}
     </div>
-    ${p.num_rokhass ? `<div style="display:inline-flex;align-items:center;gap:5px;margin-top:2px;margin-bottom:2px;padding:3px 8px;background:#f0f4ff;border-radius:99px;font-size:10px;font-weight:700;color:#3a5a9a;letter-spacing:.02em;"><span class="mi" style="font-size:12px;">tag</span>${p.num_rokhass}</div>` : ''}
+    ${p.num_rokhass ? `<div style="display:inline-flex;align-items:center;gap:5px;margin-top:2px;margin-bottom:2px;padding:3px 8px;background:#f0f4ff;border-radius:99px;font-size:10px;font-weight:700;color:#3a5a9a;letter-spacing:.02em;"><span class="mi" style="font-size:12px;">tag</span>${escHTML(p.num_rokhass)}</div>` : ''}
     <div class="proj-card-meta" style="display:flex;flex-wrap:wrap;gap:4px;align-items:center;">
-      <span class="badge badge-dim ${phaseClass}" style="font-size:9px;">${p.phase}</span>
-      ${p.type ? `<span class="badge badge-dim" style="font-size:9px;">${p.type}</span>` : ''}
+      <span class="badge badge-dim ${phaseClass}" style="font-size:9px;">${escHTML(p.phase)}</span>
+      ${p.type ? `<span class="badge badge-dim" style="font-size:9px;">${escHTML(p.type)}</span>` : ''}
       ${healthBadge}
     </div>
     ${total > 0 ? `
@@ -9069,8 +9075,8 @@ function renderProjectsKanban() {
         cols.map(p => {
           const client = db.clients.find(c => c.id === p.clientId);
           return `<div class="kanban-card" onclick="openProjectDetail(${p.id})">
-            <div class="kanban-card-name">${p.pinned ? '<span class="mi mi-sm">push_pin</span> ' : ''}${p.name}</div>
-            <div class="kanban-card-client">${client ? client.name : '—'}</div>
+            <div class="kanban-card-name">${p.pinned ? '<span class="mi mi-sm">push_pin</span> ' : ''}${escHTML(p.name)}</div>
+            <div class="kanban-card-client">${client ? escHTML(client.name) : '—'}</div>
             <span class="badge badge-dim">${p.tasks.filter(t=>!isTaskDone(t)).length} tâches</span>
           </div>`;
         }).join('')
@@ -9094,10 +9100,10 @@ function renderProjectsList() {
     const phaseClass = 'phase-' + p.phase.toLowerCase().replace(/\s/g,'');
     return `<tr>
       <td style="width:24px;">${p.pinned ? '<span class="mi mi-sm">push_pin</span>' : ''}</td>
-      <td class="primary" style="cursor:pointer" onclick="openProjectDetail(${p.id})">${p.name}</td>
-      <td>${client ? client.name : '—'}</td>
-      <td style="font-size:11px;">${p.type || '—'}</td>
-      <td><span class="${phaseClass}" style="font-size:11px;">${p.phase}</span></td>
+      <td class="primary" style="cursor:pointer" onclick="openProjectDetail(${p.id})">${escHTML(p.name)}</td>
+      <td>${client ? escHTML(client.name) : '—'}</td>
+      <td style="font-size:11px;">${escHTML(p.type) || '—'}</td>
+      <td><span class="${phaseClass}" style="font-size:11px;">${escHTML(p.phase)}</span></td>
       <td><span class="badge ${urgClass}" style="font-size:9px;">${urgency}</span></td>
       <td>${currentUser?.role === 'admin' ? (p.budget ? formatNum(p.budget)+' MAD' : '—') : '—'}</td>
       <td style="display:flex;gap:6px;">
@@ -9137,7 +9143,7 @@ function s33RenderTaskAssignChips() {
     const u = USERS.find(x => x.name === m.name);
     const av = u ? avatarHTML(u.id, 24)
       : '<span style="width:24px;height:24px;border-radius:50%;background:var(--surface3);color:var(--text-dim);font-size:9px;font-weight:800;display:inline-flex;align-items:center;justify-content:center;">' + escHTML((m.name || '?').slice(0, 2).toUpperCase()) + '</span>';
-    return '<button type="button" onclick="s33ToggleNewTaskAssignee(\'' + escHTML(m.name).replace(/'/g, "\\'") + '\')" style="display:inline-flex;align-items:center;gap:7px;padding:4px 12px 4px 4px;border-radius:99px;cursor:pointer;font-family:inherit;border:2px solid ' + (on ? 'var(--gold)' : 'var(--border)') + ';background:' + (on ? 'rgba(201,169,110,.12)' : 'var(--surface)') + ';">' +
+    return '<button type="button" onclick="s33ToggleNewTaskAssignee(' + s33JsArg(m.name) + ')" style="display:inline-flex;align-items:center;gap:7px;padding:4px 12px 4px 4px;border-radius:99px;cursor:pointer;font-family:inherit;border:2px solid ' + (on ? 'var(--gold)' : 'var(--border)') + ';background:' + (on ? 'rgba(201,169,110,.12)' : 'var(--surface)') + ';">' +
       av + '<span style="font-size:12px;font-weight:600;color:' + (on ? 'var(--gold)' : 'var(--text-dim)') + ';">' + escHTML(m.name.split(' ')[0]) + '</span></button>';
   }).join('');
 }
@@ -9398,7 +9404,7 @@ function taskExtraPanelsHTML(projId, t) {
       ${subtasks.length > 0 ? subtasks.map(s => `
         <div class="subtask-row">
           <div class="subtask-check ${s.done ? 'done' : ''}" onclick="toggleSubtask(${projId},${t.id},${s.id})"></div>
-          <span class="subtask-name ${s.done ? 'done' : ''}" style="flex:1;font-size:12px;color:var(--text);">${s.name}</span>
+          <span class="subtask-name ${s.done ? 'done' : ''}" style="flex:1;font-size:12px;color:var(--text);">${escHTML(s.name)}</span>
           <button onclick="deleteSubtask(${projId},${t.id},${s.id})" style="background:none;border:none;cursor:pointer;color:var(--text-faint);font-size:13px;padding:0 2px;line-height:1;">×</button>
         </div>`).join('') : ''}
       <div style="display:flex;gap:6px;margin-top:8px;">
@@ -9424,8 +9430,8 @@ function taskExtraPanelsHTML(projId, t) {
         return `<div class="comment-row">
           ${commentAvatarHTML(c.author, 28)}
           <div class="comment-body">
-            <div class="comment-author">${c.author} <span class="comment-time">${ago}</span></div>
-            <div class="comment-text">${c.text}</div>
+            <div class="comment-author">${escHTML(c.author)} <span class="comment-time">${ago}</span></div>
+            <div class="comment-text">${escHTML(c.text)}</div>
           </div>
           ${c.author === currentUser.name ? `<button onclick="deleteComment(${projId},${t.id},${c.id})" style="background:none;border:none;cursor:pointer;color:var(--text-faint);font-size:13px;flex-shrink:0;padding:0 2px;">×</button>` : ''}
         </div>`;
@@ -9442,9 +9448,9 @@ function taskExtraPanelsHTML(projId, t) {
       ${timeLog.length > 0 ? `<div style="margin-bottom:8px;">${timeLog.map(l => `
         <div style="display:flex;align-items:center;gap:8px;font-size:11px;color:var(--text-dim);padding:3px 0;">
           <span style="color:var(--gold);font-weight:700;">${formatTime(l.minutes)}</span>
-          <span>${l.author}</span>
+          <span>${escHTML(l.author)}</span>
           <span style="color:var(--text-faint);">${l.date}</span>
-          ${l.note ? `<span style="color:var(--text-faint);">— ${l.note}</span>` : ''}
+          ${l.note ? `<span style="color:var(--text-faint);">— ${escHTML(l.note)}</span>` : ''}
           ${l.author === currentUser.name ? `<button onclick="deleteTimeLog(${projId},${t.id},${l.id})" style="background:none;border:none;cursor:pointer;color:var(--text-faint);font-size:12px;margin-left:auto;">×</button>` : ''}
         </div>`).join('')}
       </div>` : ''}
@@ -9576,7 +9582,7 @@ function populateClientSelect(selectId) {
 function populateProjectSelect(selectId) {
   const sel = document.getElementById(selectId);
   if (!sel) return;
-  sel.innerHTML = db.projects.map(p => `<option value="${p.id}">${p.name}</option>`).join('');
+  sel.innerHTML = db.projects.map(p => `<option value="${p.id}">${escHTML(p.name)}</option>`).join('');
 }
 
 // ── Multi-assignees helpers ─────────────────────────────────────────
@@ -9600,15 +9606,15 @@ function populateResponsableSelect(wrapperId, currentVal) {
     const isSelected = selected.includes(u.name);
     const photo = getUserPhoto(u.id);
     const avatarEl = photo
-      ? `<img src="${photo}" style="width:28px;height:28px;border-radius:50%;object-fit:cover;flex-shrink:0;">`
-      : `<div style="width:28px;height:28px;border-radius:50%;background:var(--gold);display:flex;align-items:center;justify-content:center;font-size:10px;font-weight:700;color:#fff;flex-shrink:0;">${u.avatar}</div>`;
-    return `<div data-name="${u.name}" onclick="toggleResponsable(this,'${u.name}')"
+      ? `<img src="${escHTML(photo)}" style="width:28px;height:28px;border-radius:50%;object-fit:cover;flex-shrink:0;">`
+      : `<div style="width:28px;height:28px;border-radius:50%;background:var(--gold);display:flex;align-items:center;justify-content:center;font-size:10px;font-weight:700;color:#fff;flex-shrink:0;">${escHTML(u.avatar)}</div>`;
+    return `<div data-name="${escHTML(u.name)}" onclick="toggleResponsable(this)"
       style="display:inline-flex;align-items:center;gap:6px;padding:4px 10px 4px 4px;
              border-radius:99px;cursor:pointer;border:2px solid ${isSelected ? 'var(--gold)' : 'var(--border)'};
              background:${isSelected ? 'rgba(181,135,10,.08)' : 'var(--surface)'};
              transition:all .15s;user-select:none;">
       ${avatarEl}
-      <span style="font-size:12px;font-weight:600;color:${isSelected ? 'var(--gold)' : 'var(--text-dim)'};">${u.name.split(' ')[0]}</span>
+      <span style="font-size:12px;font-weight:600;color:${isSelected ? 'var(--gold)' : 'var(--text-dim)'};">${escHTML(u.name.split(' ')[0])}</span>
     </div>`;
   }).join('');
 }
@@ -9890,7 +9896,7 @@ function renderMateriaux() {
     const items = db.matMaterials || [];
     // Cat tabs
     const cats = ['Tous', ...new Set(items.map(m=>m.category).filter(Boolean).sort())];
-    if (tabs) tabs.innerHTML = cats.map(c=>`<button class="mat-cat-filter-tab${_matActiveCat===c?' active':''}" onclick="_matActiveCat='${c}';renderMateriaux()">${MAT_CAT_EMOJI[c]||''} ${c}${c!=='Tous'?` <span style="opacity:.6;font-weight:400">(${items.filter(x=>x.category===c).length})</span>`:''}</button>`).join('');
+    if (tabs) tabs.innerHTML = cats.map(c=>`<button class="mat-cat-filter-tab${_matActiveCat===c?' active':''}" onclick="_matActiveCat=${s33JsArg(c)};renderMateriaux()">${MAT_CAT_EMOJI[c]||''} ${escHTML(c)}${c!=='Tous'?` <span style="opacity:.6;font-weight:400">(${items.filter(x=>x.category===c).length})</span>`:''}</button>`).join('');
 
     const filtered = items.filter(m => {
       const okCat = _matActiveCat==='Tous' || m.category===_matActiveCat;
@@ -10693,7 +10699,7 @@ function renderConcours() {
           <span class="mi" style="font-size:12px;">${CO_STATUS_ICON[co.status]||'circle'}</span>
           ${CO_STATUS_LABEL[co.status]||co.status}
         </span>
-        <span class="co-type-pill">${CO_TYPE_LABEL[co.type]||co.type}</span>
+        <span class="co-type-pill">${escHTML(CO_TYPE_LABEL[co.type]||co.type)}</span>
       </div>
 
       <div class="co-card-title">${escHTML(co.title||'')}</div>
@@ -11145,7 +11151,7 @@ function renderContacts() {
     const usedCats = ['Tous', ...new Set(contacts.map(c => c.category).filter(Boolean))];
     tabsEl.innerHTML = usedCats.map(cat =>
       `<button class="contact-cat-tab ${_contactsActiveCat === cat ? 'active' : ''}"
-         onclick="_contactsActiveCat='${cat}';renderContacts()">${cat}
+         onclick="_contactsActiveCat=${s33JsArg(cat)};renderContacts()">${escHTML(cat)}
          ${cat !== 'Tous' ? `<span style="opacity:.6;font-weight:400;">(${contacts.filter(c=>c.category===cat).length})</span>` : ''}
        </button>`
     ).join('');
@@ -11175,8 +11181,8 @@ function renderContacts() {
       <div class="contact-name">${escHTML(c.name)}</div>
       ${c.contact_name ? `<div class="contact-person">${escHTML(c.contact_name)}</div>` : '<div style="margin-bottom:10px;"></div>'}
       <div class="contact-info">
-        ${c.phone ? `<div class="contact-info-row"><span class="mi" style="font-size:14px;color:var(--gold);">phone</span><a href="tel:${c.phone}">${escHTML(c.phone)}</a></div>` : ''}
-        ${c.email ? `<div class="contact-info-row"><span class="mi" style="font-size:14px;color:var(--gold);">mail</span><a href="mailto:${c.email}">${escHTML(c.email)}</a></div>` : ''}
+        ${c.phone ? `<div class="contact-info-row"><span class="mi" style="font-size:14px;color:var(--gold);">phone</span><a href="tel:${escHTML(c.phone)}">${escHTML(c.phone)}</a></div>` : ''}
+        ${c.email ? `<div class="contact-info-row"><span class="mi" style="font-size:14px;color:var(--gold);">mail</span><a href="mailto:${escHTML(c.email)}">${escHTML(c.email)}</a></div>` : ''}
         ${c.website ? `<div class="contact-info-row"><span class="mi" style="font-size:14px;color:var(--gold);">link</span><a href="${escHTML(c.website)}" target="_blank" rel="noopener">Site web</a></div>` : ''}
       </div>
       ${linkedProjs.length ? `<div class="contact-projs">${linkedProjs.map(p => `<span class="contact-proj-chip" onclick="openProjectDetail(${p.id})" title="Ouvrir le projet">${escHTML(p.name)}</span>`).join('')}</div>` : ''}
@@ -11318,8 +11324,8 @@ function renderClients(filter) {
           const projCount = db.projects.filter(p => p.clientId === c.id).length;
           return `<div onclick="openClientProfile(${c.id})" style="display:flex;align-items:center;justify-content:space-between;padding:10px 14px;border-radius:var(--radius-sm);cursor:pointer;transition:background .12s;" onmouseover="this.style.background='var(--surface2)'" onmouseout="this.style.background=''">
             <div style="display:flex;align-items:center;gap:12px;">
-              <div style="width:32px;height:32px;border-radius:50%;background:var(--surface2);display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:700;color:${c.archived ? 'var(--text-faint)' : 'var(--gold)'};flex-shrink:0;opacity:${c.archived ? '0.6' : '1'};">${c.name.split(' ').map(w=>w[0]).join('').slice(0,2).toUpperCase()}</div>
-              <span style="font-size:14px;font-weight:500;color:var(--text);opacity:${c.archived ? '0.6' : '1'};">${c.name}</span>
+              <div style="width:32px;height:32px;border-radius:50%;background:var(--surface2);display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:700;color:${c.archived ? 'var(--text-faint)' : 'var(--gold)'};flex-shrink:0;opacity:${c.archived ? '0.6' : '1'};">${escHTML(c.name.split(' ').map(w=>w[0]).join('').slice(0,2).toUpperCase())}</div>
+              <span style="font-size:14px;font-weight:500;color:var(--text);opacity:${c.archived ? '0.6' : '1'};">${escHTML(c.name)}</span>
               ${c.type==='VIP' ? '<span class="badge badge-gold" style="font-size:9px;">VIP</span>' : ''}
               ${c.archived ? '<span class="badge badge-dim" style="font-size:9px;">Archivé</span>' : ''}
             </div>
@@ -11359,9 +11365,9 @@ function openClientProfile(id) {
       </div>
 
       <div style="display:flex;align-items:center;gap:16px;margin-bottom:24px;">
-        <div style="width:56px;height:56px;border-radius:50%;background:var(--surface2);display:flex;align-items:center;justify-content:center;font-size:18px;font-weight:700;color:${c.archived ? 'var(--text-faint)' : 'var(--gold)'};flex-shrink:0;opacity:${c.archived ? '0.6' : '1'};">${c.name.split(' ').map(w=>w[0]).join('').slice(0,2).toUpperCase()}</div>
+        <div style="width:56px;height:56px;border-radius:50%;background:var(--surface2);display:flex;align-items:center;justify-content:center;font-size:18px;font-weight:700;color:${c.archived ? 'var(--text-faint)' : 'var(--gold)'};flex-shrink:0;opacity:${c.archived ? '0.6' : '1'};">${escHTML(c.name.split(' ').map(w=>w[0]).join('').slice(0,2).toUpperCase())}</div>
         <div>
-          <div style="font-size:18px;font-weight:700;color:var(--text);">${c.name}</div>
+          <div style="font-size:18px;font-weight:700;color:var(--text);">${escHTML(c.name)}</div>
           <div style="display:flex;gap:6px;margin-top:4px;flex-wrap:wrap;">
             ${c.type==='VIP' ? '<span class="badge badge-gold">VIP</span>' : '<span class="badge badge-dim">Standard</span>'}
             ${c.archived ? '<span class="badge badge-dim" style="background:rgba(120,120,120,0.15);">Archivé</span>' : ''}
@@ -11370,18 +11376,18 @@ function openClientProfile(id) {
       </div>
 
       <div style="display:flex;flex-direction:column;gap:10px;margin-bottom:24px;">
-        ${c.phone ? `<div style="display:flex;align-items:center;gap:12px;"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="var(--text-faint)" stroke-width="1.8"><path d="M22 16.92v3a2 2 0 01-2.18 2A19.79 19.79 0 013.09 4.18 2 2 0 015.07 2h3a2 2 0 012 1.72c.13.96.36 1.9.7 2.81a2 2 0 01-.45 2.11L9.09 9.91a16 16 0 006.99 7l1.27-1.27a2 2 0 012.11-.45c.9.34 1.85.57 2.81.7A2 2 0 0122 17.92z"/></svg><span style="font-size:13px;color:var(--text);">${c.phone}</span></div>` : ''}
-        ${c.email ? `<div style="display:flex;align-items:center;gap:12px;"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="var(--text-faint)" stroke-width="1.8"><path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z"/><polyline points="22,6 12,13 2,6"/></svg><span style="font-size:13px;color:var(--text);">${c.email}</span></div>` : ''}
+        ${c.phone ? `<div style="display:flex;align-items:center;gap:12px;"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="var(--text-faint)" stroke-width="1.8"><path d="M22 16.92v3a2 2 0 01-2.18 2A19.79 19.79 0 013.09 4.18 2 2 0 015.07 2h3a2 2 0 012 1.72c.13.96.36 1.9.7 2.81a2 2 0 01-.45 2.11L9.09 9.91a16 16 0 006.99 7l1.27-1.27a2 2 0 012.11-.45c.9.34 1.85.57 2.81.7A2 2 0 0122 17.92z"/></svg><span style="font-size:13px;color:var(--text);">${escHTML(c.phone)}</span></div>` : ''}
+        ${c.email ? `<div style="display:flex;align-items:center;gap:12px;"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="var(--text-faint)" stroke-width="1.8"><path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z"/><polyline points="22,6 12,13 2,6"/></svg><span style="font-size:13px;color:var(--text);">${escHTML(c.email)}</span></div>` : ''}
       </div>
 
-      ${c.notes ? `<div style="background:var(--surface2);border-radius:var(--radius-sm);padding:12px 14px;margin-bottom:24px;"><div style="font-size:10px;font-weight:600;color:var(--text-faint);text-transform:uppercase;letter-spacing:.1em;margin-bottom:6px;">Notes</div><div style="font-size:13px;color:var(--text);line-height:1.7;white-space:pre-wrap;">${c.notes}</div></div>` : ''}
+      ${c.notes ? `<div style="background:var(--surface2);border-radius:var(--radius-sm);padding:12px 14px;margin-bottom:24px;"><div style="font-size:10px;font-weight:600;color:var(--text-faint);text-transform:uppercase;letter-spacing:.1em;margin-bottom:6px;">Notes</div><div style="font-size:13px;color:var(--text);line-height:1.7;white-space:pre-wrap;">${escHTML(c.notes)}</div></div>` : ''}
 
       <div style="border-top:1px solid var(--border);padding-top:20px;margin-bottom:24px;">
         <div style="font-size:11px;font-weight:600;color:var(--text-faint);text-transform:uppercase;letter-spacing:.1em;margin-bottom:12px;">Projets (${projects.length})</div>
         ${projects.length === 0 ? '<div style="font-size:13px;color:var(--text-faint);">Aucun projet associé.</div>'
           : projects.map(p => `<div onclick="closeClientProfile();openProjectDetail(${p.id})" style="display:flex;align-items:center;justify-content:space-between;padding:10px 12px;border-radius:var(--radius-sm);cursor:pointer;margin-bottom:4px;" onmouseover="this.style.background='var(--surface2)'" onmouseout="this.style.background=''">
-            <span style="font-size:13px;font-weight:500;color:var(--text);">${p.name}</span>
-            <span class="badge badge-dim" style="font-size:9px;">${p.phase}</span>
+            <span style="font-size:13px;font-weight:500;color:var(--text);">${escHTML(p.name)}</span>
+            <span class="badge badge-dim" style="font-size:9px;">${escHTML(p.phase)}</span>
           </div>`).join('')}
         ${_renderClientCalendarEvents(c.id)}
       </div>
@@ -11439,18 +11445,18 @@ function renderCommTimeline(c) {
   return comms.map(entry => {
     const d = new Date(entry.date).toLocaleDateString('fr-MA', { day: 'numeric', month: 'short', year: 'numeric' });
     return `<div class="comm-entry">
-      <div class="comm-icon ${entry.type}">
+      <div class="comm-icon ${escHTML(entry.type)}">
         <span class="mi" style="font-size:15px;">${_commIcons[entry.type] || 'chat'}</span>
       </div>
       <div style="flex:1;min-width:0;">
         <div style="display:flex;align-items:center;gap:8px;margin-bottom:3px;">
-          <span style="font-size:11px;font-weight:700;color:var(--text-dim);letter-spacing:.03em;">${_commLabels[entry.type] || entry.type}</span>
+          <span style="font-size:11px;font-weight:700;color:var(--text-dim);letter-spacing:.03em;">${escHTML(_commLabels[entry.type] || entry.type)}</span>
           <span style="font-size:11px;color:var(--text-faint);">${d}</span>
-          ${entry.author ? `<span style="font-size:10px;color:var(--text-faint);">· ${entry.author}</span>` : ''}
+          ${entry.author ? `<span style="font-size:10px;color:var(--text-faint);">· ${escHTML(entry.author)}</span>` : ''}
         </div>
-        <div style="font-size:13px;color:var(--text);line-height:1.55;white-space:pre-wrap;">${entry.summary}</div>
+        <div style="font-size:13px;color:var(--text);line-height:1.55;white-space:pre-wrap;">${escHTML(entry.summary)}</div>
       </div>
-      <button onclick="deleteClientComm(${c.id},'${entry.id}')" title="Supprimer"
+      <button onclick="deleteClientComm(${c.id},${s33JsArg(entry.id)})" title="Supprimer"
         style="background:none;border:none;cursor:pointer;color:var(--text-faint);font-size:16px;padding:2px 4px;flex-shrink:0;line-height:1;opacity:.5;"
         onmouseover="this.style.opacity=1;this.style.color='var(--red)'"
         onmouseout="this.style.opacity=.5;this.style.color='var(--text-faint)'">×</button>
@@ -12273,20 +12279,20 @@ function renderInvoices() {
       const isLate = inv.status === 'En attente' && effDue && effDue < todayISO;
       const lateDays = isLate ? Math.round((new Date(todayISO) - new Date(effDue)) / 86400000) : 0;
       return `<tr${isLate ? ' style="background:rgba(220,50,50,.04);"' : ''}>
-        <td style="font-family:'DM Mono',monospace;font-size:11px;color:var(--text-dim);">${inv.num}</td>
-        <td style="font-size:12px;">${project ? project.name : '—'}</td>
+        <td style="font-family:'DM Mono',monospace;font-size:11px;color:var(--text-dim);">${escHTML(inv.num)}</td>
+        <td style="font-size:12px;">${project ? escHTML(project.name) : '—'}</td>
         <td style="font-size:12px;color:var(--text-dim);">${formatNum(ht)} MAD</td>
         <td style="font-size:11px;color:var(--text-faint);">${formatNum(tva)} MAD</td>
         <td style="font-size:13px;color:var(--gold);font-weight:600;">${formatNum(ttc)} MAD</td>
         <td>
           <span class="badge ${inv.status === 'Payée' ? 'badge-green' : 'badge-red'}" style="cursor:pointer;font-size:10px;" onclick="toggleInvoiceStatus(${inv.id})">${inv.status}</span>
           ${(inv.status !== 'Payée' && (parseFloat(inv.paid_amount) || 0) > 0) ? `<div style="font-size:10px;color:#b7600a;font-weight:800;margin-top:4px;">Partiel : ${formatNum(parseFloat(inv.paid_amount))} reçu · reste ${formatNum(s33InvRest(inv))}</div>` : ''}
-          ${inv.payment_method === 'Chèque' ? `<div style="margin-top:4px;"><span onclick="s33ChequeCycle(${inv.id})" title="Toucher pour faire avancer le chèque" style="cursor:pointer;font-size:10px;font-weight:800;padding:2px 8px;border-radius:99px;${(inv.cheque_status || 'Reçu') === 'Encaissé' ? 'background:rgba(61,214,140,.15);color:#1a9a5c;' : ((inv.cheque_status === 'Déposé') ? 'background:rgba(59,130,246,.12);color:#2563eb;' : 'background:rgba(217,119,6,.12);color:#b7600a;')}">Chèque : ${inv.cheque_status || 'Reçu'}</span></div>` : ''}
+          ${inv.payment_method === 'Chèque' ? `<div style="margin-top:4px;"><span onclick="s33ChequeCycle(${inv.id})" title="Toucher pour faire avancer le chèque" style="cursor:pointer;font-size:10px;font-weight:800;padding:2px 8px;border-radius:99px;${(inv.cheque_status || 'Reçu') === 'Encaissé' ? 'background:rgba(61,214,140,.15);color:#1a9a5c;' : ((inv.cheque_status === 'Déposé') ? 'background:rgba(59,130,246,.12);color:#2563eb;' : 'background:rgba(217,119,6,.12);color:#b7600a;')}">Chèque : ${escHTML(inv.cheque_status || 'Reçu')}</span></div>` : ''}
           ${isLate ? `<div style="font-size:10px;color:#c0392b;font-weight:800;margin-top:4px;"><span class="mi" style="font-size:11px;vertical-align:-2px;">warning</span> En retard de ${lateDays} j</div>`
             : (inv.status === 'En attente' && inv.due_date ? `<div style="font-size:10px;color:var(--text-dim);margin-top:4px;">Échéance le ${new Date(inv.due_date + 'T00:00').toLocaleDateString('fr-MA',{day:'numeric',month:'short'})}</div>` : '')}
           ${inv.paid_date ? `<div style="display:flex;align-items:center;gap:4px;margin-top:4px;flex-wrap:wrap;">
           <span style="font-size:10px;color:var(--text-dim);">${new Date(inv.paid_date).toLocaleDateString('fr-MA',{day:'numeric',month:'short',year:'numeric'})}</span>
-          ${inv.payment_method ? `<span style="font-size:10px;font-weight:600;padding:2px 7px;border-radius:99px;background:${inv.payment_method==='Virement'?'#e8f4fd':inv.payment_method==='Chèque'?'#fdf6e8':'#edfbf0'};color:${inv.payment_method==='Virement'?'#1a6fa5':inv.payment_method==='Chèque'?'#a07d0a':'#1a7a3c'};">${inv.payment_method}</span>` : ''}
+          ${inv.payment_method ? `<span style="font-size:10px;font-weight:600;padding:2px 7px;border-radius:99px;background:${inv.payment_method==='Virement'?'#e8f4fd':inv.payment_method==='Chèque'?'#fdf6e8':'#edfbf0'};color:${inv.payment_method==='Virement'?'#1a6fa5':inv.payment_method==='Chèque'?'#a07d0a':'#1a7a3c'};">${escHTML(inv.payment_method)}</span>` : ''}
         </div>` : ''}
         </td>
         <td>
@@ -12339,7 +12345,7 @@ function renderInvoices() {
         onmouseover="this.style.background='var(--surface2)'" onmouseout="this.style.background='var(--surface)'">
         <span class="mi" id="${groupId}-chevron" style="transition:transform .2s;color:var(--text-dim);${_if ? 'transform:rotate(180deg);' : ''}">expand_more</span>
         <div style="flex:1;">
-          <div style="font-size:14px;font-weight:700;color:var(--text);">${clientName}</div>
+          <div style="font-size:14px;font-weight:700;color:var(--text);">${escHTML(clientName)}</div>
           <div style="font-size:11px;color:var(--text-dim);margin-top:2px;">${invList.length} facture${invList.length > 1 ? 's' : ''} · ${pendingCount > 0 ? `<span style="color:var(--red);">${pendingCount} en attente</span>` : ''} ${paidCount > 0 ? `<span style="color:var(--green);">${paidCount} payée${paidCount > 1 ? 's' : ''}</span>` : ''}</div>
         </div>
         <div style="text-align:right;">
@@ -13023,7 +13029,7 @@ function printInvoice(id) {
   <div>
     ${_logoB64 ? `<img src="${_logoB64}" style="height:70px;width:auto;display:block;margin-bottom:4px;" alt="Studio 33">` : `<div class="firm">Studio 33 Architects<small>Cabinet d'architecture — Agadir · Casablanca</small></div>`}
   </div>
-  <div class="inv-num">Facture<strong>${inv.num}</strong>${inv.date}</div>
+  <div class="inv-num">Facture<strong>${escHTML(inv.num)}</strong>${escHTML(inv.date)}</div>
 </div>
 
 <div style="display:grid;grid-template-columns:1fr 1fr;gap:32px;margin-bottom:40px;">
@@ -13031,14 +13037,14 @@ function printInvoice(id) {
     <div class="value"><strong>Studio 33 Architects</strong><br>Agadir · Casablanca</div>
   </div>
   <div><div class="label">Client</div>
-    <div class="value"><strong>${client ? client.name : '—'}</strong><br>${client ? (client.phone || '') : ''}<br>${client ? (client.email || '') : ''}</div>
+    <div class="value"><strong>${client ? escHTML(client.name) : '—'}</strong><br>${client ? escHTML(client.phone || '') : ''}<br>${client ? escHTML(client.email || '') : ''}</div>
   </div>
 </div>
 
 <table>
   <thead><tr><th>Description</th><th>Projet</th><th style="text-align:right">Montant HT</th></tr></thead>
   <tbody>
-    <tr><td>${inv.object}</td><td>${project ? project.name : '—'}</td><td style="text-align:right">${formatNum(inv.amount)} MAD</td></tr>
+    <tr><td>${escHTML(inv.object)}</td><td>${project ? escHTML(project.name) : '—'}</td><td style="text-align:right">${formatNum(inv.amount)} MAD</td></tr>
   </tbody>
 </table>
 
@@ -13119,7 +13125,7 @@ function renderLibrary() {
     zoneWrap.style.display = 'flex';
     const zones = ['Toutes', ...new Set(list.map(i => i.zone).filter(Boolean).sort())];
     zoneWrap.innerHTML = zones.map(z =>
-      `<button class="lib-zone-filter-chip${_libZone===z?' active':''}" onclick="_libZone='${z}';renderLibrary()">
+      `<button class="lib-zone-filter-chip${_libZone===z?' active':''}" onclick="_libZone=${s33JsArg(z)};renderLibrary()">
         ${z === 'Toutes' ? 'Toutes les zones' : '<span class="mi" style="font-size:13px;vertical-align:-3px;">location_on</span> ' + escHTML(z)}
       </button>`
     ).join('');
@@ -13377,13 +13383,13 @@ function openMeeting(clientId) {
       const urgent = pending.filter(t => t.priority === 'urgent');
       const phaseClass = 'phase-' + p.phase.toLowerCase();
       return `<div class="meeting-proj-card">
-        <div class="meeting-proj-name">${p.name}</div>
-        <div class="meeting-proj-phase ${phaseClass}">${p.phase}</div>
+        <div class="meeting-proj-name">${escHTML(p.name)}</div>
+        <div class="meeting-proj-phase ${phaseClass}">${escHTML(p.phase)}</div>
         <div class="meeting-proj-tasks">
           ${pending.length} tâche${pending.length !== 1 ? 's' : ''} restante${pending.length !== 1 ? 's' : ''}
           ${urgent.length > 0 ? `<span style="color:var(--red);margin-left:10px;">· ${urgent.length} urgente${urgent.length > 1 ? 's' : ''}</span>` : ''}
         </div>
-        ${p.link ? `<a href="${p.link}" target="_blank" style="display:inline-block;margin-top:8px;color:var(--gold);font-size:11px;text-decoration:none;">Lien projet →</a>` : ''}
+        ${p.link ? `<a href="${escHTML(p.link)}" target="_blank" style="display:inline-block;margin-top:8px;color:var(--gold);font-size:11px;text-decoration:none;">Lien projet →</a>` : ''}
       </div>`;
     }).join('');
   }
@@ -13401,11 +13407,11 @@ function renderMeetingLinks(c) {
     return;
   }
   el.innerHTML = links.map((l, i) => `
-    <a class="drive-link-item" href="${l.url}" target="_blank">
+    <a class="drive-link-item" href="${escHTML(l.url)}" target="_blank">
       <div class="drive-icon"><span class="mi mi-lg">folder</span></div>
       <div style="flex:1;min-width:0;">
-        <div class="drive-link-name">${l.name}</div>
-        <div class="drive-link-url">${l.url}</div>
+        <div class="drive-link-name">${escHTML(l.name)}</div>
+        <div class="drive-link-url">${escHTML(l.url)}</div>
       </div>
       <div style="display:flex;align-items:center;gap:8px;">
         <button onclick="event.preventDefault();deleteLink(${i})" style="background:none;border:none;color:var(--text-faint);cursor:pointer;font-size:16px;padding:4px;">×</button>
@@ -13777,8 +13783,8 @@ function renderPhasesEditor() {
   if (!el) return;
   el.innerHTML = devisPhases.map((p, i) => `
     <div class="phase-edit-row">
-      <input type="text" value="${p.phase}" oninput="devisPhases[${i}].phase=this.value;updateDevis()" placeholder="A" style="text-align:center;font-weight:600;">
-      <input type="text" value="${p.mission}" oninput="devisPhases[${i}].mission=this.value;updateDevis()" placeholder="Mission...">
+      <input type="text" value="${escHTML(p.phase)}" oninput="devisPhases[${i}].phase=this.value;updateDevis()" placeholder="A" style="text-align:center;font-weight:600;">
+      <input type="text" value="${escHTML(p.mission)}" oninput="devisPhases[${i}].mission=this.value;updateDevis()" placeholder="Mission...">
       <div style="position:relative;">
         <input type="number" value="${p.taux}" oninput="devisPhases[${i}].taux=parseFloat(this.value)||0;updateDevis();s33DevisTotalRefresh()" style="padding-right:20px;">
         <span style="position:absolute;right:8px;top:50%;transform:translateY(-50%);font-size:10px;color:var(--text-faint);">%</span>
@@ -13862,12 +13868,12 @@ function updateDevis() {
     const montant = ttc * row.taux / 100;
     cumul += row.taux;
     let phaseCell = row.phase !== prevPhase
-      ? `<span class="phase-tag">${row.phase}</span>`
+      ? `<span class="phase-tag">${escHTML(row.phase)}</span>`
       : '';
     prevPhase = row.phase;
     return `<tr>
       <td>${phaseCell}</td>
-      <td style="text-align:left;">${row.mission}</td>
+      <td style="text-align:left;">${escHTML(row.mission)}</td>
       <td>${row.taux.toFixed(0)}%</td>
       <td>${cumul.toFixed(0)}%</td>
       <td class="amount-cell">${fmtN(montant)} MAD</td>
@@ -13888,8 +13894,8 @@ function updateDevis() {
     <div class="dv-body">
     <div class="dv-header">
       <div class="dv-meta">
-        <div><strong>Référence</strong> ${ref}</div>
-        <div><strong>Client</strong> ${clientName}</div>
+        <div><strong>Référence</strong> ${escHTML(ref)}</div>
+        <div><strong>Client</strong> ${escHTML(clientName)}</div>
         <div><strong>Date</strong> ${dateStr}</div>
       </div>
       <div class="dv-logo-right">
@@ -13899,7 +13905,7 @@ function updateDevis() {
 
     <div class="dv-title-bar">
       <h3>Note d'honoraires &amp; Échéancier de paiement</h3>
-      <p>/ ${projet}</p>
+      <p>/ ${escHTML(projet)}</p>
     </div>
 
     <div class="dv-amount-hero">
@@ -13953,7 +13959,7 @@ function updateDevis() {
       </div>
       <div class="sig-block">
         <div class="sig-title">Maître d'ouvrage :</div>
-        ${clientName.toUpperCase()}
+        ${escHTML(clientName.toUpperCase())}
         <div class="sig-box">Signature</div>
       </div>
     </div>
@@ -14079,9 +14085,9 @@ function renderDevisList() {
     const dateStr = d.dateVal ? new Date(d.dateVal).toLocaleDateString('fr-FR', { day:'2-digit', month:'2-digit', year:'numeric' }) : '—';
     const isActive = currentDevisId === d.id;
     return `<tr style="${isActive ? 'background:rgba(201,169,110,0.05);' : ''}">
-      <td class="primary" style="font-family:'DM Mono',monospace;font-size:11px;">${d.num || d.ref}${d.status === 'Accepté' ? ' <span class="mi" style="font-size:13px;color:#1a9a5c;vertical-align:-2px;" title="Devis accepté">check_circle</span>' : ''}</td>
-      <td>${d.clientName}</td>
-      <td style="max-width:180px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:11px;">${d.projet}</td>
+      <td class="primary" style="font-family:'DM Mono',monospace;font-size:11px;">${escHTML(d.num || d.ref)}${d.status === 'Accepté' ? ' <span class="mi" style="font-size:13px;color:#1a9a5c;vertical-align:-2px;" title="Devis accepté">check_circle</span>' : ''}</td>
+      <td>${escHTML(d.clientName)}</td>
+      <td style="max-width:180px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:11px;">${escHTML(d.projet)}</td>
       <td style="color:var(--gold);font-weight:400;">${formatNum(d.ttc)} MAD</td>
       <td style="font-size:11px;">${dateStr}</td>
       <td>
@@ -14921,7 +14927,7 @@ function initMediatheque() {
   const sel = document.getElementById('media-filter-project');
   if (!sel) return;
   sel.innerHTML = '<option value="all">Tous les projets</option><option value="general">— Général —</option>' +
-    db.projects.map(p => `<option value="${p.id}">${p.name}</option>`).join('');
+    db.projects.map(p => `<option value="${p.id}">${escHTML(p.name)}</option>`).join('');
 
   // Ensure media array exists
   if (!db.media) db.media = [];
@@ -15073,10 +15079,10 @@ function renderMediatheque() {
       </div>
       <button class="media-card-del" onclick="event.stopPropagation();deleteMedia(${m.id})">×</button>
       <div class="media-card-body">
-        <div class="media-card-name">${m.name}</div>
+        <div class="media-card-name">${escHTML(m.name)}</div>
         <div class="media-card-meta">
           <span class="badge badge-gold" style="font-size:8px;padding:2px 7px;">Modifiable</span>
-          <span>${proj ? proj.name : '—'}</span>
+          <span>${proj ? escHTML(proj.name) : '—'}</span>
         </div>
         <div style="font-size:10px;color:var(--gold);font-weight:600;margin-top:4px;">↗ Cliquer pour modifier</div>
       </div>
@@ -15089,19 +15095,19 @@ function renderMediatheque() {
     const typeColor = m.type === '3D / Rendu' ? 'badge-gold' : m.type === 'Plan PDF' ? 'badge-blue' : 'badge-dim';
     const _isVid = !!(m.mime && m.mime.startsWith('video/'));
     const thumb = _isVid
-      ? `<div class="media-thumb-pdf" style="position:relative;background:#141414;overflow:hidden;">${m.thumb ? `<img src="${m.thumb}" alt="" style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opacity:.8;">` : ''}<span class="mi" style="position:relative;font-size:44px;color:#fff;text-shadow:0 2px 12px rgba(0,0,0,.7);">play_circle</span></div>`
+      ? `<div class="media-thumb-pdf" style="position:relative;background:#141414;overflow:hidden;">${m.thumb ? `<img src="${escHTML(m.thumb)}" alt="" style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opacity:.8;">` : ''}<span class="mi" style="position:relative;font-size:44px;color:#fff;text-shadow:0 2px 12px rgba(0,0,0,.7);">play_circle</span></div>`
       : m.isPDF
       ? `<div class="media-thumb-pdf"><span class="mi">description</span><span>PDF</span></div>`
-      : `<img class="media-thumb" src="" data-mid="${m.id}" alt="${m.name}" loading="lazy">`;
+      : `<img class="media-thumb" src="" data-mid="${m.id}" alt="${escHTML(m.name)}" loading="lazy">`;
 
     return `<div class="media-card" onclick="${_isVid ? `s33OpenDoc(${m.id})` : m.isPDF ? `openPDF(${m.id})` : `openLightbox(${m.id})`}">
       ${thumb}
       <button class="media-card-del" onclick="event.stopPropagation();deleteMedia(${m.id})">×</button>
       <div class="media-card-body">
-        <div class="media-card-name">${m.name}</div>
+        <div class="media-card-name">${escHTML(m.name)}</div>
         <div class="media-card-meta">
-          <span class="badge ${typeColor}" style="font-size:8px;padding:2px 7px;">${m.type}</span>
-          <span>${proj ? proj.name : m.isGeneral ? 'Général' : '—'}</span>
+          <span class="badge ${typeColor}" style="font-size:8px;padding:2px 7px;">${escHTML(m.type)}</span>
+          <span>${proj ? escHTML(proj.name) : m.isGeneral ? 'Général' : '—'}</span>
         </div>
       </div>
     </div>`;
@@ -15114,10 +15120,10 @@ function renderMediatheque() {
   document.getElementById('media-list-tbody').innerHTML = mediaView !== 'list' ? '' : shownItems.map(m => {
     const proj = m.projectId ? db.projects.find(p => p.id === m.projectId) : null;
     return `<tr>
-      <td class="primary" style="cursor:pointer;" onclick="${(m.mime && m.mime.startsWith('video/')) ? `s33OpenDoc(${m.id})` : m.isPDF ? `openPDF(${m.id})` : `openLightbox(${m.id})`}">${m.name}</td>
-      <td><span class="badge ${m.type === '3D / Rendu' ? 'badge-gold' : m.type === 'Plan PDF' ? 'badge-blue' : 'badge-dim'}" style="font-size:9px;">${m.type}</span></td>
-      <td>${proj ? proj.name : m.isGeneral ? 'Général' : '—'}</td>
-      <td style="font-size:11px;">${m.size || '—'}</td>
+      <td class="primary" style="cursor:pointer;" onclick="${(m.mime && m.mime.startsWith('video/')) ? `s33OpenDoc(${m.id})` : m.isPDF ? `openPDF(${m.id})` : `openLightbox(${m.id})`}">${escHTML(m.name)}</td>
+      <td><span class="badge ${m.type === '3D / Rendu' ? 'badge-gold' : m.type === 'Plan PDF' ? 'badge-blue' : 'badge-dim'}" style="font-size:9px;">${escHTML(m.type)}</span></td>
+      <td>${proj ? escHTML(proj.name) : m.isGeneral ? 'Général' : '—'}</td>
+      <td style="font-size:11px;">${escHTML(m.size) || '—'}</td>
       <td style="font-size:11px;">${m.addedAt || '—'}</td>
       <td><button class="btn btn-danger" onclick="deleteMedia(${m.id})">Suppr.</button></td>
     </tr>`;
@@ -16270,10 +16276,10 @@ function renderFinance() {
       chargesEl.innerHTML = monthCharges.map(c => `
         <div class="task-item">
           <div style="flex:1">
-            <div style="font-size:13px;color:var(--text);">${c.label}</div>
-            <div style="font-size:10px;color:var(--text-faint);margin-top:2px;letter-spacing:.1em;">${c.cat} · ${c.recur === 'mensuel' ? 'Mensuelle' : 'Ponctuelle'}</div>
+            <div style="font-size:13px;color:var(--text);">${escHTML(c.label)}</div>
+            <div style="font-size:10px;color:var(--text-faint);margin-top:2px;letter-spacing:.1em;">${escHTML(c.cat)} · ${c.recur === 'mensuel' ? 'Mensuelle' : 'Ponctuelle'}</div>
           </div>
-          ${c.receipt_photo ? `<img src="${c.receipt_photo}" onclick="s33ShowRecu(${c.id})" alt="reçu" style="width:34px;height:34px;object-fit:cover;border-radius:6px;cursor:pointer;border:1px solid var(--border);flex-shrink:0;">` : ''}
+          ${c.receipt_photo ? `<img src="${escHTML(c.receipt_photo)}" onclick="s33ShowRecu(${c.id})" alt="reçu" style="width:34px;height:34px;object-fit:cover;border-radius:6px;cursor:pointer;border:1px solid var(--border);flex-shrink:0;">` : ''}
           <span style="color:var(--red);font-size:13px;font-weight:400;">− ${formatNum(c.amount)} MAD</span>
           <button class="btn btn-ghost" onclick="editCharge(${c.id})" title="Modifier le montant ou le libellé" style="margin-left:8px;padding:4px 8px;"><span class="mi" style="font-size:14px;">edit</span></button>
           <button class="btn btn-danger" onclick="deleteCharge(${c.id})" style="margin-left:4px;">×</button>
@@ -16291,7 +16297,7 @@ function renderFinance() {
       entreesEl.innerHTML = allEntrees.map(e => `
         <div class="task-item">
           <div style="flex:1">
-            <div style="font-size:13px;color:var(--text);">${e.label}</div>
+            <div style="font-size:13px;color:var(--text);">${escHTML(e.label)}</div>
             ${e.fromInvoice ? `<div style="font-size:10px;color:var(--text-faint);margin-top:2px;">Via facture</div>` : ''}
           </div>
           <span style="color:var(--green);font-size:13px;font-weight:400;">+ ${formatNum(e.amount)} MAD</span>
@@ -16531,7 +16537,7 @@ function renderFinanceAnnuelle() {
   const clientRows = clientTotals.map(c => `
     <div style="display:flex;align-items:center;gap:12px;padding:8px 0;border-bottom:1px solid var(--border);">
       <div style="flex:1;min-width:0;">
-        <div style="font-size:12px;color:var(--text);margin-bottom:4px;">${c.name}</div>
+        <div style="font-size:12px;color:var(--text);margin-bottom:4px;">${escHTML(c.name)}</div>
         <div class="fin-client-bar" style="width:${Math.round((c.total / maxClientTotal) * 100)}%;"></div>
       </div>
       <div style="font-size:12px;font-weight:600;color:var(--gold);white-space:nowrap;">${formatNum(c.total)} MAD</div>
@@ -17480,7 +17486,7 @@ function handleAiFile(input, target) {
     }
     preview.innerHTML = `
       <span class="mi mi-sm">${isImage ? 'image' : 'table_chart'}</span>
-      <span class="ai-file-name">${file.name}</span>
+      <span class="ai-file-name">${escHTML(file.name)}</span>
       <button class="ai-file-remove" onclick="clearAiFile('${target}')"><span class="mi mi-sm">close</span></button>
     `;
     preview.style.display = 'flex';
@@ -18163,7 +18169,7 @@ async function executeSamiaActions(text, mode) {
         const pName = (actionData.projectName||'').toLowerCase().trim();
         let proj = db.projects.find(p => p.name.toLowerCase() === pName);
         if (!proj && pName) proj = db.projects.find(p => p.name.toLowerCase().includes(pName) || pName.includes(p.name.toLowerCase().split(' ')[0]));
-        if (!proj) { resultMsg = `Projet introuvable : "${actionData.projectName}". Vérifie le nom.`; break; }
+        if (!proj) { resultMsg = `Projet introuvable : "${escHTML(actionData.projectName)}". Vérifie le nom.`; break; }
         const hours = parseFloat(actionData.hours);
         if (!hours || hours <= 0) { resultMsg = `Nombre d'heures invalide.`; break; }
         const tasks = (actionData.tasks||'').trim();
@@ -18184,7 +18190,7 @@ async function executeSamiaActions(text, mode) {
         if (r && r[0]) {
           db.dailyReports = db.dailyReports || [];
           db.dailyReports.unshift(r[0]);
-          resultMsg = `Rapport du <strong>${date}</strong> soumis pour <strong>${proj.name}</strong> — <strong>${hours}h</strong>.`;
+          resultMsg = `Rapport du <strong>${escHTML(date)}</strong> soumis pour <strong>${escHTML(proj.name)}</strong> — <strong>${escHTML(String(hours))}h</strong>.`;
           if (typeof renderRapport === 'function') renderRapport();
           // Push notify admin (only if the submitter isn't the admin)
           if (currentUser.role !== 'admin' && typeof s33SendPush === 'function') {
@@ -18198,7 +18204,7 @@ async function executeSamiaActions(text, mode) {
       case 'create_client': {
         const nc = { name: actionData.name||'Client sans nom', phone: actionData.phone||'', email: actionData.email||'', type: actionData.type||'Standard', links: '[]', notes: actionData.notes||'' };
         const r = await sbInsert('clients', nc);
-        if (r && r.length > 0) { db.clients.push({...r[0], id: r[0].id, links: r[0].links||[]}); resultMsg = `Client <strong>${nc.name}</strong> créé avec succès !`; if (typeof renderClients==='function') renderClients(); }
+        if (r && r.length > 0) { db.clients.push({...r[0], id: r[0].id, links: r[0].links||[]}); resultMsg = `Client <strong>${escHTML(nc.name)}</strong> créé avec succès !`; if (typeof renderClients==='function') renderClients(); }
         break;
       }
       case 'create_project': {
@@ -18206,14 +18212,14 @@ async function executeSamiaActions(text, mode) {
         if (actionData.clientName) { const cl = db.clients.find(c => c.name.toLowerCase()===actionData.clientName.toLowerCase()); if (cl) clientId = cl.id; }
         const np = { name: actionData.name||'Projet sans nom', client_id: clientId, phase: actionData.phase||'ESQ', type: actionData.type||'', budget: actionData.budget||0, tasks: '[]', pinned: false, notes: actionData.notes||'', link: '' };
         const r = await sbInsert('projects', np);
-        if (r && r.length > 0) { db.projects.push({...r[0], id: r[0].id, clientId: r[0].client_id, tasks: r[0].tasks||[], pinned: false}); resultMsg = `Projet <strong>${np.name}</strong> créé avec succès !`; if (typeof renderProjects==='function') renderProjects(); }
+        if (r && r.length > 0) { db.projects.push({...r[0], id: r[0].id, clientId: r[0].client_id, tasks: r[0].tasks||[], pinned: false}); resultMsg = `Projet <strong>${escHTML(np.name)}</strong> créé avec succès !`; if (typeof renderProjects==='function') renderProjects(); }
         break;
       }
       case 'add_charge': {
         // Ponctuelle par defaut : une depense dictee ne doit pas revenir chaque mois
         const nc = { label: actionData.label||'Charge', amount: actionData.amount||0, cat: actionData.cat||'', recur: actionData.recur === 'mensuel' ? 'mensuel' : 'ponctuel', month: s33MoisNormalise(actionData.month) };
         const r = await sbInsert('charges', nc);
-        if (r && r.length > 0) { db.charges.push(r[0]); resultMsg = `Charge <strong>${nc.label}</strong> de <strong>${nc.amount.toLocaleString('fr-MA')} MAD</strong> ajoutée !`; if (typeof renderFinance==='function') renderFinance(); }
+        if (r && r.length > 0) { db.charges.push(r[0]); resultMsg = `Charge <strong>${escHTML(nc.label)}</strong> de <strong>${nc.amount.toLocaleString('fr-MA')} MAD</strong> ajoutée !`; if (typeof renderFinance==='function') renderFinance(); }
         break;
       }
       case 'add_entree': {
@@ -18221,7 +18227,7 @@ async function executeSamiaActions(text, mode) {
         if (actionData.client_name) { const cl = db.clients.find(c => c.name.toLowerCase()===actionData.client_name.toLowerCase()); if (cl) clientId = cl.id; }
         const ne = { label: actionData.label||'Entrée', amount: actionData.amount||0, client_id: clientId, month: s33MoisNormalise(actionData.month) };
         const r = await sbInsert('entrees', ne);
-        if (r && r.length > 0) { db.entrees.push({...r[0], clientId: r[0].client_id}); resultMsg = `Entrée <strong>${ne.label}</strong> de <strong>${ne.amount.toLocaleString('fr-MA')} MAD</strong> ajoutée !`; if (typeof renderFinance==='function') renderFinance(); }
+        if (r && r.length > 0) { db.entrees.push({...r[0], clientId: r[0].client_id}); resultMsg = `Entrée <strong>${escHTML(ne.label)}</strong> de <strong>${ne.amount.toLocaleString('fr-MA')} MAD</strong> ajoutée !`; if (typeof renderFinance==='function') renderFinance(); }
         break;
       }
       case 'create_invoice': {
@@ -18231,7 +18237,7 @@ async function executeSamiaActions(text, mode) {
         // Meme chemin que le reste de l'app : echeance et TVA par defaut
         const inv = await s33CreerFacture({ client_id: clientId, project_id: projectId, amount: actionData.amount||0,
           status: actionData.status||'En attente', object: actionData.description||'' });
-        resultMsg = `Facture <strong>${inv.num}</strong> de <strong>${(Number(inv.amount)||0).toLocaleString('fr-MA')} MAD</strong> créée !`;
+        resultMsg = `Facture <strong>${escHTML(inv.num)}</strong> de <strong>${(Number(inv.amount)||0).toLocaleString('fr-MA')} MAD</strong> créée !`;
         if (typeof renderInvoices==='function') renderInvoices();
         break;
       }
@@ -18239,7 +18245,7 @@ async function executeSamiaActions(text, mode) {
         // Fuzzy match project
         const pName = (actionData.projectName||'').toLowerCase();
         const proj = db.projects.find(p => p.name.toLowerCase().includes(pName) || pName.includes(p.name.toLowerCase().split(' ')[0]));
-        if (!proj) { resultMsg = `Projet introuvable : "${actionData.projectName}". Vérifiez le nom.`; break; }
+        if (!proj) { resultMsg = `Projet introuvable : "${escHTML(actionData.projectName)}". Vérifiez le nom.`; break; }
         // Fuzzy match user
         const uName = (actionData.assignedTo||'').toLowerCase();
         const member = (typeof USERS !== 'undefined') ? USERS.find(u => u.name.toLowerCase().includes(uName) || u.username.toLowerCase() === uName) : null;
@@ -18255,10 +18261,10 @@ async function executeSamiaActions(text, mode) {
           deadline: actionData.deadline || null
         };
         if (!await s33MajTaches(proj.id, taches => { taches.push(newTask); })) {
-          resultMsg = `Tâche <strong>"${newTask.name}"</strong> non enregistrée — vérifiez la connexion et redemandez.`;
+          resultMsg = `Tâche <strong>"${escHTML(newTask.name)}"</strong> non enregistrée — vérifiez la connexion et redemandez.`;
           break;
         }
-        resultMsg = `Tâche <strong>"${newTask.name}"</strong> assignée à <strong>${assignedLabel}</strong> sur le projet <strong>${proj.name}</strong>${newTask.deadline ? ` — échéance : ${new Date(newTask.deadline).toLocaleDateString('fr-MA')}` : ''}.`;
+        resultMsg = `Tâche <strong>"${escHTML(newTask.name)}"</strong> assignée à <strong>${escHTML(assignedLabel)}</strong> sur le projet <strong>${escHTML(proj.name)}</strong>${newTask.deadline ? ` — échéance : ${new Date(newTask.deadline).toLocaleDateString('fr-MA')}` : ''}.`;
         if (typeof renderProjects === 'function') renderProjects();
         // Push notify the assignee (if different from current user)
         if (assignedUserId && typeof s33SendPush === 'function') {
@@ -18270,9 +18276,9 @@ async function executeSamiaActions(text, mode) {
         }
         break;
       }
-      default: resultMsg = `Action inconnue : ${actionData.action}`;
+      default: resultMsg = `Action inconnue : ${escHTML(actionData.action)}`;
     }
-  } catch(e) { console.error('Samia action error:', e); resultMsg = `Erreur : ${e.message}`; }
+  } catch(e) { console.error('Samia action error:', e); resultMsg = `Erreur : ${escHTML(e.message)}`; }
   if (resultMsg) addMsg('bot', resultMsg, true);
 }
 
@@ -18446,7 +18452,7 @@ function initAiPage() {
     copSel.innerHTML = '<option value="">— Projet —</option>' +
       chantierProjects.map(p => {
         const c = (db.clients || []).find(x => x.id === p.clientId);
-        return `<option value="${p.id}">${p.name}${c ? ' — ' + c.name : ''}</option>`;
+        return `<option value="${p.id}">${escHTML(p.name + (c ? ' — ' + c.name : ''))}</option>`;
       }).join('');
   }
 
@@ -19430,7 +19436,7 @@ function handleRapportFiles(input) {
   Array.from(input.files).forEach(f => {
     const chip = document.createElement('div');
     chip.style.cssText = 'display:flex;align-items:center;gap:6px;padding:5px 12px;background:var(--surface2);border:1px solid var(--border);border-radius:var(--radius-pill);font-size:12px;color:var(--text-dim);';
-    chip.innerHTML = `<span class="mi mi-sm">description</span><span>${f.name}</span><span style="font-size:10px;color:var(--text-faint);">(${(f.size/1024).toFixed(0)}KB)</span>`;
+    chip.innerHTML = `<span class="mi mi-sm">description</span><span>${escHTML(f.name)}</span><span style="font-size:10px;color:var(--text-faint);">(${(f.size/1024).toFixed(0)}KB)</span>`;
     list.appendChild(chip);
   });
 }
@@ -19497,7 +19503,7 @@ function renderMesTaches() {
   const current = sel.value;
   sel.innerHTML = '<option value="">Tous les projets</option>' +
     '<option value="admin" ' + (current==='admin'?'selected':'') + '>Administratif</option>' +
-    db.projects.map(p => `<option value="${p.id}" ${current==p.id?'selected':''}>${getProjectLabel(p)}</option>`).join('');
+    db.projects.map(p => `<option value="${p.id}" ${current==p.id?'selected':''}>${escHTML(getProjectLabel(p))}</option>`).join('');
 
   const filterVal = sel.value;
   const filterPid = (filterVal && filterVal !== 'admin') ? parseInt(filterVal) : null;
@@ -19626,12 +19632,12 @@ function renderMesTaches() {
           <span class="mi" style="color:var(--gold);transition:transform .22s ease;transform:rotate(${isOpen?'90':'0'}deg);font-size:20px;">chevron_right</span>
           <div style="flex:1;min-width:0;">
             <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
-              <span style="font-size:14px;font-weight:700;color:var(--text);">${p.name}</span>
+              <span style="font-size:14px;font-weight:700;color:var(--text);">${escHTML(p.name)}</span>
               ${finished ? '<span class="badge badge-green" style="font-size:9px;">✓ Terminé</span>' : ''}
               ${hasUrgent ? '<span class="badge badge-red" style="font-size:9px;">Urgent</span>' : ''}
-              ${p.phase ? `<span class="badge badge-dim" style="font-size:10px;">${p.phase}</span>` : ''}
+              ${p.phase ? `<span class="badge badge-dim" style="font-size:10px;">${escHTML(p.phase)}</span>` : ''}
             </div>
-            ${client ? `<div style="font-size:11px;color:var(--text-dim);margin-top:2px;">${client.name}</div>` : ''}
+            ${client ? `<div style="font-size:11px;color:var(--text-dim);margin-top:2px;">${escHTML(client.name)}</div>` : ''}
           </div>
           <div style="display:flex;align-items:center;gap:10px;flex-shrink:0;">
             <!-- Mini barre de progression -->
@@ -19652,7 +19658,7 @@ function renderMesTaches() {
             return `<div class="s33-swipe" data-pid="${p.id}" data-tid="${t.id}" data-done="${isDone ? 1 : 0}" style="padding:12px 14px;background:var(--surface2);border-radius:var(--radius-sm);transition:opacity .2s;opacity:${isDone?'.5':'1'}">
               <div style="display:flex;align-items:center;gap:12px;">
                 <div style="flex:1;min-width:0;">
-                  <div style="font-size:13px;font-weight:${isDone?'400':'500'};color:var(--text);text-decoration:${isDone?'line-through':'none'};">${t.name}</div>
+                  <div style="font-size:13px;font-weight:${isDone?'400':'500'};color:var(--text);text-decoration:${isDone?'line-through':'none'};">${escHTML(t.name)}</div>
                   ${taskHasAssignee(t) && (isAdmin || taskAssignees(t).length > 1) ? `<div style="display:flex;align-items:center;gap:6px;margin-top:4px;">${taskAvatarsHTML(t, 18)}<span style="font-size:11px;color:var(--text-dim);">${escHTML(taskAssigneeNames(t).join(', '))}</span></div>` : ''}
                 </div>
                 ${taskDeadlineBadge(t.deadline, isDone)}
@@ -19705,7 +19711,7 @@ function renderMesTaches() {
           const isDone = isTaskDone(t);
           return `<div class="s33-swipe" data-admin="1" data-tid="${t.id}" data-done="${isDone ? 1 : 0}" style="display:flex;align-items:center;gap:12px;padding:12px 14px;background:var(--surface2);border-radius:var(--radius-sm);transition:opacity .2s;opacity:${isDone?'.5':'1'}">
             <div style="flex:1;min-width:0;">
-              <div style="font-size:13px;font-weight:${isDone?'400':'500'};color:var(--text);text-decoration:${isDone?'line-through':'none'};">${t.name}</div>
+              <div style="font-size:13px;font-weight:${isDone?'400':'500'};color:var(--text);text-decoration:${isDone?'line-through':'none'};">${escHTML(t.name)}</div>
             </div>
             ${taskDeadlineBadge(t.deadline, isDone)}
             ${t.priority==='urgent' && !isDone ? '<span class="badge badge-red" style="flex-shrink:0;">Urgent</span>' : ''}
@@ -20045,7 +20051,7 @@ function s33AssignPopBody(projId, taskId) {
     const on = sel.indexOf(m.name) !== -1;
     const u = USERS.find(x => x.name === m.name);
     const av = u ? avatarHTML(u.id, 22) : '<span style="width:22px;height:22px;border-radius:50%;background:var(--surface3);display:inline-block;"></span>';
-    return '<button onclick="event.stopPropagation();s33ToggleAssignee(' + projId + ',' + taskId + ',\'' + escHTML(m.name).replace(/'/g, "\\'") + '\')" style="display:flex;align-items:center;gap:8px;width:100%;padding:7px 10px;border:none;border-radius:8px;font-family:inherit;font-size:12.5px;color:var(--text);cursor:pointer;text-align:left;background:' + (on ? 'rgba(201,169,110,.14)' : 'none') + ';">' +
+    return '<button onclick="event.stopPropagation();s33ToggleAssignee(' + projId + ',' + taskId + ',' + s33JsArg(m.name) + ')" style="display:flex;align-items:center;gap:8px;width:100%;padding:7px 10px;border:none;border-radius:8px;font-family:inherit;font-size:12.5px;color:var(--text);cursor:pointer;text-align:left;background:' + (on ? 'rgba(201,169,110,.14)' : 'none') + ';">' +
       av + '<span style="flex:1;">' + escHTML(m.name) + '</span>' +
       '<span class="mi" style="font-size:17px;color:' + (on ? 'var(--gold)' : 'var(--border)') + ';">' + (on ? 'check_circle' : 'radio_button_unchecked') + '</span></button>';
   };
@@ -20195,7 +20201,7 @@ function s33RenderTachesJour(opts) {
       s33TeamList().map(m => {
         const u = USERS.find(x => x.name === m.name);
         const on = window._tMember === m.name;
-        return `<button onclick="s33TachesMember('${escHTML(m.name).replace(/'/g, "\\'")}')" title="${escHTML(m.name)}" style="padding:2px;border-radius:50%;border:2px solid ${on ? 'var(--gold)' : 'transparent'};background:none;cursor:pointer;line-height:0;">${u ? avatarHTML(u.id, 28) : '<span style="width:28px;height:28px;border-radius:50%;background:var(--surface3);display:inline-block;font-size:10px;line-height:28px;text-align:center;color:var(--text-dim);">' + escHTML((m.name || '?').slice(0, 2).toUpperCase()) + '</span>'}</button>`;
+        return `<button onclick="s33TachesMember(${s33JsArg(m.name)})" title="${escHTML(m.name)}" style="padding:2px;border-radius:50%;border:2px solid ${on ? 'var(--gold)' : 'transparent'};background:none;cursor:pointer;line-height:0;">${u ? avatarHTML(u.id, 28) : '<span style="width:28px;height:28px;border-radius:50%;background:var(--surface3);display:inline-block;font-size:10px;line-height:28px;text-align:center;color:var(--text-dim);">' + escHTML((m.name || '?').slice(0, 2).toUpperCase()) + '</span>'}</button>`;
       }).join('');
   }
   toolbar += `</div>`;
@@ -21776,13 +21782,13 @@ function _buildCongesHTML() {
   if (myConges.length) {
     congesHTML = '<div class="section-title" style="margin-top:32px;margin-bottom:14px;">Mes demandes de congé</div>';
     congesHTML += '<div class="card" style="padding:0;overflow:hidden;"><table style="width:100%;border-collapse:collapse;font-size:13px;"><thead><tr style="background:var(--surface2);"><th style="padding:10px 14px;text-align:left;font-weight:700;color:var(--text-dim);">Début</th><th style="padding:10px 14px;text-align:left;font-weight:700;color:var(--text-dim);">Fin</th><th style="padding:10px 14px;text-align:left;font-weight:700;color:var(--text-dim);">Motif</th><th style="padding:10px 14px;text-align:left;font-weight:700;color:var(--text-dim);">Statut</th></tr></thead><tbody>' +
-      myConges.map(function(c) { return '<tr style="border-top:1px solid var(--surface2);"><td style="padding:10px 14px;">' + c.start_date + '</td><td style="padding:10px 14px;">' + c.end_date + '</td><td style="padding:10px 14px;color:var(--text-dim);">' + (c.motif || '—') + '</td><td style="padding:10px 14px;">' + statusBadge(c.status) + '</td></tr>'; }).join('') +
+      myConges.map(function(c) { return '<tr style="border-top:1px solid var(--surface2);"><td style="padding:10px 14px;">' + c.start_date + '</td><td style="padding:10px 14px;">' + c.end_date + '</td><td style="padding:10px 14px;color:var(--text-dim);">' + (escHTML(c.motif) || '—') + '</td><td style="padding:10px 14px;">' + statusBadge(c.status) + '</td></tr>'; }).join('') +
       '</tbody></table></div>';
   }
   let adminHTML = '';
   if (isAdmin && pendingConges.length > 0) {
     adminHTML = '<div class="section-title" style="margin-top:28px;margin-bottom:14px;">Demandes en attente (' + pendingConges.length + ')</div><div class="card" style="padding:0;overflow:hidden;"><table style="width:100%;border-collapse:collapse;font-size:13px;"><thead><tr style="background:var(--surface2);"><th style="padding:10px 14px;text-align:left;font-weight:700;color:var(--text-dim);">Employé</th><th style="padding:10px 14px;text-align:left;font-weight:700;color:var(--text-dim);">Début</th><th style="padding:10px 14px;text-align:left;font-weight:700;color:var(--text-dim);">Fin</th><th style="padding:10px 14px;text-align:left;font-weight:700;color:var(--text-dim);">Motif</th><th style="padding:10px 14px;text-align:left;font-weight:700;color:var(--text-dim);">Actions</th></tr></thead><tbody>' +
-      pendingConges.map(function(c) { return '<tr style="border-top:1px solid var(--surface2);"><td style="padding:10px 14px;font-weight:600;">' + c.user_name + '</td><td style="padding:10px 14px;">' + c.start_date + '</td><td style="padding:10px 14px;">' + c.end_date + '</td><td style="padding:10px 14px;color:var(--text-dim);">' + (c.motif || '—') + '</td><td style="padding:10px 14px;display:flex;gap:8px;"><button onclick="approveConge(' + c.id + ')" style="padding:5px 12px;background:#061a0e;color:#3dd68c;border:none;border-radius:var(--radius-pill);font-size:11px;font-weight:600;cursor:pointer;"><span class="mi mi-sm">check</span> Approuver</button><button onclick="refuseConge(' + c.id + ')" style="padding:5px 12px;background:#1a0505;color:#f07070;border:none;border-radius:var(--radius-pill);font-size:11px;font-weight:600;cursor:pointer;"><span class="mi mi-sm">close</span> Refuser</button></td></tr>'; }).join('') +
+      pendingConges.map(function(c) { return '<tr style="border-top:1px solid var(--surface2);"><td style="padding:10px 14px;font-weight:600;">' + escHTML(c.user_name) + '</td><td style="padding:10px 14px;">' + c.start_date + '</td><td style="padding:10px 14px;">' + c.end_date + '</td><td style="padding:10px 14px;color:var(--text-dim);">' + (escHTML(c.motif) || '—') + '</td><td style="padding:10px 14px;display:flex;gap:8px;"><button onclick="approveConge(' + c.id + ')" style="padding:5px 12px;background:#061a0e;color:#3dd68c;border:none;border-radius:var(--radius-pill);font-size:11px;font-weight:600;cursor:pointer;"><span class="mi mi-sm">check</span> Approuver</button><button onclick="refuseConge(' + c.id + ')" style="padding:5px 12px;background:#1a0505;color:#f07070;border:none;border-radius:var(--radius-pill);font-size:11px;font-weight:600;cursor:pointer;"><span class="mi mi-sm">close</span> Refuser</button></td></tr>'; }).join('') +
       '</tbody></table></div>';
   }
   return { congesHTML: congesHTML, adminHTML: adminHTML };
@@ -21940,7 +21946,7 @@ function _buildWeekHTML(singleDay) {
 
     let evs = '';
     if (feriesByDate[ds]) evs += '<div class="cal-event cal-event-ferie" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">' + feriesByDate[ds] + '</div>';
-    (congesByDate[ds] || []).forEach(function(n) { evs += '<div class="cal-event cal-event-conge" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">● ' + n + '</div>'; });
+    (congesByDate[ds] || []).forEach(function(n) { evs += '<div class="cal-event cal-event-conge" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">● ' + escHTML(n) + '</div>'; });
     const tasks = tasksByDate[ds] || [];
     tasks.slice(0, 3).forEach(function(t) { evs += '<div class="cal-event cal-event-task" title="' + escHTML(t.proj + ': ' + t.name) + '" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">' + escHTML(t.name) + '</div>'; });
     if (tasks.length > 3) evs += '<div style="font-size:10px;color:var(--text-dim);padding:1px 4px;">+' + (tasks.length - 3) + ' de plus</div>';
@@ -22037,13 +22043,13 @@ function _buildMonthHTML() {
     let cls = 'cal-cell' + (dow === 0 || dow === 6 ? ' weekend' : '') + (ds === todayStr ? ' today' : '');
     let evs = '';
     if (feriesByDate[ds]) evs += '<div class="cal-event cal-event-ferie">' + feriesByDate[ds] + '</div>';
-    (congesByDate[ds] || []).slice(0, 2).forEach(function(n) { evs += '<div class="cal-event cal-event-conge">● ' + n + '</div>'; });
+    (congesByDate[ds] || []).slice(0, 2).forEach(function(n) { evs += '<div class="cal-event cal-event-conge">● ' + escHTML(n) + '</div>'; });
     const sortedTasks = (tasksByDate[ds] || []).slice().sort(function(a, b) { return (b.mine ? 1 : 0) - (a.mine ? 1 : 0); });
     sortedTasks.slice(0, 2).forEach(function(t) {
       const dot = t.mine
         ? '<span style="display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--gold);margin-right:4px;vertical-align:middle;flex-shrink:0;"></span>'
         : '<span style="display:inline-block;width:6px;height:6px;border-radius:50%;background:#4a90e2;margin-right:4px;vertical-align:middle;flex-shrink:0;"></span>';
-      evs += '<div class="cal-event cal-event-task" title="' + t.proj + ': ' + t.name + '" style="' + (t.mine ? 'font-weight:600;' : '') + 'display:flex;align-items:center;">' + dot + t.name + '</div>';
+      evs += '<div class="cal-event cal-event-task" title="' + escHTML(t.proj + ': ' + t.name) + '" style="' + (t.mine ? 'font-weight:600;' : '') + 'display:flex;align-items:center;">' + dot + escHTML(t.name) + '</div>';
     });
     if (sortedTasks.length > 2) evs += '<div style="font-size:11px;color:var(--text-dim);padding:1px 8px;">+' + (sortedTasks.length - 2) + ' de plus</div>';
     (customByDate[ds] || []).forEach(function(ev) {
@@ -22306,7 +22312,7 @@ function _old_renderCalendar() {
     }
     if (congesByDate[ds]) {
       congesByDate[ds].slice(0, 2).forEach(name => {
-        eventsHTML += `<div class="cal-event cal-event-conge" title="Congé: ${name}">● ${name}</div>`;
+        eventsHTML += `<div class="cal-event cal-event-conge" title="Congé: ${escHTML(name)}">● ${escHTML(name)}</div>`;
       });
     }
     if (tasksByDate[ds]) {
@@ -22317,7 +22323,7 @@ function _old_renderCalendar() {
           ? `<span style="display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--gold);margin-right:4px;vertical-align:middle;flex-shrink:0;"></span>`
           : `<span style="display:inline-block;width:6px;height:6px;border-radius:50%;background:#4a90e2;margin-right:4px;vertical-align:middle;flex-shrink:0;"></span>`;
         const style = t.mine ? 'font-weight:600;' : '';
-        eventsHTML += `<div class="cal-event cal-event-task" title="${t.proj}: ${t.name}" style="${style}display:flex;align-items:center;">${dot}${t.name}</div>`;
+        eventsHTML += `<div class="cal-event cal-event-task" title="${escHTML(t.proj + ': ' + t.name)}" style="${style}display:flex;align-items:center;">${dot}${escHTML(t.name)}</div>`;
       });
       if (sortedTasks.length > 2) {
         eventsHTML += `<div style="font-size:11px;color:var(--text-dim);padding:1px 8px;cursor:pointer;">+${sortedTasks.length - 2} de plus</div>`;
@@ -22373,7 +22379,7 @@ function _old_renderCalendar() {
           ${myConges.map(c => `<tr style="border-top:1px solid var(--surface2);">
             <td style="padding:10px 14px;">${c.start_date}</td>
             <td style="padding:10px 14px;">${c.end_date}</td>
-            <td style="padding:10px 14px;color:var(--text-dim);">${c.motif || '—'}</td>
+            <td style="padding:10px 14px;color:var(--text-dim);">${escHTML(c.motif) || '—'}</td>
             <td style="padding:10px 14px;">${statusBadge(c.status)}</td>
           </tr>`).join('')}
         </tbody>
@@ -22396,10 +22402,10 @@ function _old_renderCalendar() {
         </tr></thead>
         <tbody>
           ${pendingConges.map(c => `<tr style="border-top:1px solid var(--surface2);">
-            <td style="padding:10px 14px;font-weight:600;">${c.user_name}</td>
+            <td style="padding:10px 14px;font-weight:600;">${escHTML(c.user_name)}</td>
             <td style="padding:10px 14px;">${c.start_date}</td>
             <td style="padding:10px 14px;">${c.end_date}</td>
-            <td style="padding:10px 14px;color:var(--text-dim);">${c.motif || '—'}</td>
+            <td style="padding:10px 14px;color:var(--text-dim);">${escHTML(c.motif) || '—'}</td>
             <td style="padding:10px 14px;display:flex;gap:8px;">
               <button onclick="approveConge(${c.id})" style="padding:5px 12px;background:#061a0e;color:#3dd68c;border:none;border-radius:var(--radius-pill);font-size:11px;font-weight:600;cursor:pointer;"><span class="mi mi-sm">check</span> Approuver</button>
               <button onclick="refuseConge(${c.id})" style="padding:5px 12px;background:#1a0505;color:#f07070;border:none;border-radius:var(--radius-pill);font-size:11px;font-weight:600;cursor:pointer;"><span class="mi mi-sm">close</span> Refuser</button>
@@ -22445,8 +22451,8 @@ function _old_renderCalendar() {
           return `<div style="display:flex;align-items:center;gap:12px;padding:10px 14px;background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);border-left:3px solid;">
             <span class="mi" style="font-size:18px;flex-shrink:0;">${typeInfo.icon}</span>
             <div style="flex:1;min-width:0;">
-              <div style="font-size:13px;font-weight:600;color:var(--text);">${ev.title}</div>
-              <div style="font-size:11px;color:var(--text-dim);margin-top:2px;">${typeInfo.label} · ${dateLabel}${ev.note ? ' · ' + ev.note : ''}</div>
+              <div style="font-size:13px;font-weight:600;color:var(--text);">${escHTML(ev.title)}</div>
+              <div style="font-size:11px;color:var(--text-dim);margin-top:2px;">${typeInfo.label} · ${dateLabel}${ev.note ? ' · ' + escHTML(ev.note) : ''}</div>
             </div>
             <button onclick="deleteCalEvent('${ev.id}')" style="background:none;border:none;cursor:pointer;color:var(--text-faint);padding:4px;" title="Supprimer"><span class="mi mi-sm">delete</span></button>
           </div>`;
@@ -22717,7 +22723,7 @@ function openAddTaskModal() {
   // Populate projects (avec nom client pour différencier)
   const projSel = document.getElementById('at-project');
   projSel.innerHTML = '<option value="">— Administratif (sans projet) —</option>' +
-    db.projects.map(p => `<option value="${p.id}">${getProjectLabel(p)}</option>`).join('');
+    db.projects.map(p => `<option value="${p.id}">${escHTML(getProjectLabel(p))}</option>`).join('');
 
   // Populate assignees dynamically from db.teamMembers
   const assigneeRow = document.getElementById('at-assignee-row');
@@ -23067,7 +23073,7 @@ function renderPhotoTab() {
       grid.innerHTML = USERS.map(u => `
         <div style="display:flex;flex-direction:column;align-items:center;gap:8px;">
           ${avatarHTML(u.id, 56)}
-          <div style="font-size:11px;color:var(--text);font-weight:500;">${u.name.split(' ')[0]}</div>
+          <div style="font-size:11px;color:var(--text);font-weight:500;">${escHTML(u.name.split(' ')[0])}</div>
         </div>`).join('');
     }
   }
@@ -23316,9 +23322,9 @@ function renderWorkload() {
           : '';
         taskRows += `<div class="workload-task-row" onclick="openProjectDetail('${group.project.id}')">
           <span style="width:8px;height:8px;border-radius:50%;background:${sc};flex-shrink:0;display:inline-block;"></span>
-          <span style="font-size:12px;color:var(--text);flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${t.name}</span>
+          <span style="font-size:12px;color:var(--text);flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${escHTML(t.name)}</span>
           ${deadlineBadge}
-          <span class="workload-proj-label">${group.project.name}</span>
+          <span class="workload-proj-label">${escHTML(group.project.name)}</span>
           <button onclick="event.stopPropagation();s33WorkloadTaskDone(${group.project.id},${t.id})" title="Marquer terminée" style="width:24px;height:24px;flex-shrink:0;border-radius:50%;border:1px solid var(--border);background:var(--surface2);color:#3dd68c;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;padding:0;"><span class="mi" style="font-size:15px;">check</span></button>
         </div>`;
       });
@@ -23342,9 +23348,9 @@ function renderWorkload() {
             : '';
           uRows += `<div class="workload-task-row" onclick="openProjectDetail('${group.project.id}')">
             <span style="width:8px;height:8px;border-radius:50%;background:${sc};flex-shrink:0;display:inline-block;"></span>
-            <span style="font-size:12px;color:var(--text);flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${t.name}</span>
+            <span style="font-size:12px;color:var(--text);flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${escHTML(t.name)}</span>
             ${deadlineBadge}
-            <span class="workload-proj-label">${group.project.name}</span>
+            <span class="workload-proj-label">${escHTML(group.project.name)}</span>
             <button onclick="event.stopPropagation();s33WorkloadTaskDone(${group.project.id},${t.id})" title="Marquer terminée" style="width:24px;height:24px;flex-shrink:0;border-radius:50%;border:1px solid var(--border);background:var(--surface2);color:#3dd68c;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;padding:0;"><span class="mi" style="font-size:15px;">check</span></button>
           </div>`;
         });
@@ -23362,7 +23368,7 @@ function renderWorkload() {
       <div style="display:flex;align-items:center;gap:12px;margin-bottom:12px;">
         ${avatarHTML(m.id, 38)}
         <div style="flex:1;">
-          <div style="font-size:13px;font-weight:600;color:var(--text);">${m.name}</div>
+          <div style="font-size:13px;font-weight:600;color:var(--text);">${escHTML(m.name)}</div>
           <div style="font-size:11px;color:var(--text-faint);">${m.role}</div>
         </div>
         <div style="text-align:right;">
@@ -23475,7 +23481,7 @@ function viewMemberReports(memberId) {
     <div class="card" style="display:flex;align-items:center;gap:16px;margin-bottom:24px;padding:18px 20px;">
       ${avatarHTML(member.id, 52)}
       <div style="flex:1;">
-        <div style="font-size:16px;font-weight:700;color:var(--text);">${member.name}</div>
+        <div style="font-size:16px;font-weight:700;color:var(--text);">${escHTML(member.name)}</div>
         <div style="font-size:11px;color:var(--text-faint);margin-top:2px;">${member.role === 'admin' ? 'Administratrice' : 'Membre'}</div>
       </div>
       <div style="display:flex;gap:24px;text-align:center;">
@@ -23998,7 +24004,7 @@ function renderPPProfil() {
       <span class="pp-label">Photo de profil</span>
       <div style="display:flex;align-items:center;gap:14px;margin-top:4px;">
         <div id="pp-my-avatar-preview">
-          ${photo ? `<img src="${photo}" style="width:64px;height:64px;border-radius:50%;object-fit:cover;">` : avatarHTML(currentUser.id, 64)}
+          ${photo ? `<img src="${escHTML(photo)}" style="width:64px;height:64px;border-radius:50%;object-fit:cover;">` : avatarHTML(currentUser.id, 64)}
         </div>
         <div>
           <label style="cursor:pointer;padding:7px 14px;background:var(--surface2);border:1px solid var(--border);border-radius:var(--radius-pill,99px);font-size:12px;font-weight:600;color:var(--text-dim);">
@@ -24543,6 +24549,15 @@ async function saveDashboardConfig() {
 function escHTML(str) {
   if (!str) return '';
   return String(str).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+}
+/* ── Un texte saisi comme argument d'un onclick="…" ──────────────
+   escHTML ne suffit pas dans la chaîne JavaScript d'un attribut : le
+   navigateur décode les entités avant de lire le JavaScript, donc une
+   apostrophe (même écrite &#39;) ferme la chaîne. Ici, le texte devient une
+   chaîne JavaScript complète (guillemets compris), sûre dans l'attribut :
+   onclick="s33OpenFolder(' + p.id + ',' + s33JsArg(f.name) + ')"          */
+function s33JsArg(v) {
+  return escHTML(JSON.stringify(String(v == null ? '' : v))).replace(/'/g, '&#39;');
 }
 
 // ═══════════════════════════════════════════════════════════════
@@ -25164,7 +25179,7 @@ function escHTML(str) {
           '<div class="s33-reminder-card" style="border-left:3px solid ' + r.color + ';" onclick="' + r.action + '">' +
             '<div style="display:flex;align-items:center;gap:8px;">' +
               '<span class="mi" style="color:' + r.color + ';">' + r.icon + '</span>' +
-              '<div style="font-weight:700;font-size:12px;color:var(--text);">' + r.title + '</div>' +
+              '<div style="font-weight:700;font-size:12px;color:var(--text);">' + escHTML(r.title) + '</div>' +
             '</div>' +
             '<div style="font-size:11px;color:var(--text-dim);margin-top:4px;">' + escHTML(r.desc) + '</div>' +
           '</div>'
@@ -25428,7 +25443,7 @@ function escHTML(str) {
       '<div class="s33-folder-grid" id="s33-folder-grid-' + p.id + '">' +
         folders.map(f => {
           const count = docs.filter(d => getDocFolderName(d) === f.name).length;
-          return '<div class="s33-folder-tile" onclick="s33OpenFolder(' + p.id + ',\'' + escHTML(f.name).replace(/'/g,"&#39;") + '\')">' +
+          return '<div class="s33-folder-tile" onclick="s33OpenFolder(' + p.id + ',' + s33JsArg(f.name) + ')">' +
             '<button class="s33-folder-menu" onclick="event.stopPropagation();s33FolderMenu(' + p.id + ',\'' + f.id + '\')" title="Options"><span class="mi mi-sm">more_vert</span></button>' +
             '<div class="s33-folder-icon-wrap" style="background:' + f.color + ';"><span class="mi">' + f.icon + '</span></div>' +
             '<div class="s33-folder-name">' + escHTML(f.name) + '</div>' +
@@ -25472,7 +25487,7 @@ function escHTML(str) {
       document.body.appendChild(modal);
     }
 
-    const nameEsc = escHTML(folderName).replace(/'/g, "&#39;");
+    const nameEsc = s33JsArg(folderName);
     modal.innerHTML =
       '<div class="s33-modal s33-modal-lg" onclick="event.stopPropagation();">' +
         '<div class="s33-folder-header">' +
@@ -25481,7 +25496,7 @@ function escHTML(str) {
             '<h2>' + escHTML(folderName) + '</h2>' +
             '<div class="sub">' + folderDocs.length + ' document' + (folderDocs.length > 1 ? 's' : '') + ' · ' + escHTML(p.name) + '</div>' +
           '</div>' +
-          '<button onclick="s33AddDocToFolder(' + p.id + ',\'' + nameEsc + '\')" style="display:flex;align-items:center;gap:6px;padding:9px 18px;background:var(--gold);color:#fff;border:none;border-radius:var(--radius-pill);font-family:\'Inter\',system-ui,sans-serif;font-size:13px;font-weight:700;cursor:pointer;"><span class="mi mi-sm">upload</span> Ajouter un fichier</button>' +
+          '<button onclick="s33AddDocToFolder(' + p.id + ',' + nameEsc + ')" style="display:flex;align-items:center;gap:6px;padding:9px 18px;background:var(--gold);color:#fff;border:none;border-radius:var(--radius-pill);font-family:\'Inter\',system-ui,sans-serif;font-size:13px;font-weight:700;cursor:pointer;"><span class="mi mi-sm">upload</span> Ajouter un fichier</button>' +
           '<button class="s33-folder-close" onclick="s33CloseFolder()" title="Fermer">×</button>' +
         '</div>' +
         (folderDocs.length === 0
@@ -25502,7 +25517,7 @@ function escHTML(str) {
                 '<div class="s33-doc-preview" onclick="s33OpenDoc(' + d.id + ')" title="Ouvrir" style="height:160px;cursor:pointer;">' +
                   (isVid
                     ? '<div style="position:relative;width:100%;height:100%;background:#141414;">' +
-                        (d.thumb ? '<img src="' + d.thumb + '" alt="" style="width:100%;height:100%;object-fit:cover;opacity:.8;">' : '') +
+                        (d.thumb ? '<img src="' + escHTML(d.thumb) + '" alt="" style="width:100%;height:100%;object-fit:cover;opacity:.8;">' : '') +
                         '<span class="mi" style="position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:52px;color:#fff;text-shadow:0 2px 14px rgba(0,0,0,.7);">play_circle</span>' +
                         '<span style="position:absolute;bottom:6px;right:8px;background:rgba(0,0,0,.65);color:#fff;font-size:9px;font-weight:800;letter-spacing:.08em;border-radius:99px;padding:2px 8px;">VIDÉO</span>' +
                       '</div>'
@@ -25517,7 +25532,7 @@ function escHTML(str) {
                   '<div class="s33-doc-actions">' +
                     '<button class="s33-doc-btn" onclick="s33OpenDoc(' + d.id + ')" title="Voir"><span class="mi mi-sm">visibility</span></button>' +
                     '<button class="s33-doc-btn" onclick="s33MoveDoc(' + p.id + ',' + d.id + ')" title="Déplacer"><span class="mi mi-sm">drive_file_move</span></button>' +
-                    '<button class="s33-doc-btn" onclick="downloadDocById(' + d.id + ',\'' + escHTML(d.name).replace(/'/g,"&#39;") + '\')" title="Télécharger"><span class="mi mi-sm">download</span></button>' +
+                    '<button class="s33-doc-btn" onclick="downloadDocById(' + d.id + ')" title="Télécharger"><span class="mi mi-sm">download</span></button>' +
                     '<button class="s33-doc-btn s33-doc-btn-danger" onclick="s33DeleteDoc(' + d.id + ')" title="Supprimer"><span class="mi mi-sm">delete</span></button>' +
                   '</div>' +
                 '</div>' +
@@ -25626,7 +25641,7 @@ function escHTML(str) {
             const isCurrent = f.name === current;
             return '<div class="s33-folder-tile' + (isCurrent ? '' : '') + '" ' +
               'style="' + (isCurrent ? 'opacity:.45;cursor:not-allowed;' : '') + '" ' +
-              'onclick="' + (isCurrent ? '' : 's33ConfirmMoveDoc(' + projId + ',' + docId + ',\'' + escHTML(f.name).replace(/'/g,"&#39;") + '\')') + '">' +
+              'onclick="' + (isCurrent ? '' : 's33ConfirmMoveDoc(' + projId + ',' + docId + ',' + s33JsArg(f.name) + ')') + '">' +
               '<div class="s33-folder-icon-wrap" style="background:' + f.color + ';"><span class="mi">' + f.icon + '</span></div>' +
               '<div class="s33-folder-name">' + escHTML(f.name) + '</div>' +
               '<div class="s33-folder-count">' + (isCurrent ? 'dossier actuel' : 'Déplacer ici') + '</div>' +
@@ -25674,7 +25689,7 @@ function escHTML(str) {
           '<button onclick="document.getElementById(\'s33-folder-action-modal\').remove()" style="background:none;border:none;font-size:22px;cursor:pointer;color:var(--text-faint);">×</button>' +
         '</div>' +
         '<div style="display:flex;flex-direction:column;gap:8px;">' +
-          '<button onclick="document.getElementById(\'s33-folder-action-modal\').remove();s33OpenFolder(' + projId + ',\'' + escHTML(f.name).replace(/'/g,"&#39;") + '\')" style="display:flex;align-items:center;gap:10px;padding:12px 14px;background:var(--surface2);border:1px solid var(--border);border-radius:var(--radius);font-family:inherit;font-size:13px;font-weight:600;cursor:pointer;color:var(--text);text-align:left;"><span class="mi mi-sm">folder_open</span> Ouvrir le dossier</button>' +
+          '<button onclick="document.getElementById(\'s33-folder-action-modal\').remove();s33OpenFolder(' + projId + ',' + s33JsArg(f.name) + ')" style="display:flex;align-items:center;gap:10px;padding:12px 14px;background:var(--surface2);border:1px solid var(--border);border-radius:var(--radius);font-family:inherit;font-size:13px;font-weight:600;cursor:pointer;color:var(--text);text-align:left;"><span class="mi mi-sm">folder_open</span> Ouvrir le dossier</button>' +
           '<button onclick="document.getElementById(\'s33-folder-action-modal\').remove();openFolderModal(' + projId + ',\'' + folderId + '\')" style="display:flex;align-items:center;gap:10px;padding:12px 14px;background:var(--surface2);border:1px solid var(--border);border-radius:var(--radius);font-family:inherit;font-size:13px;font-weight:600;cursor:pointer;color:var(--text);text-align:left;"><span class="mi mi-sm">edit</span> Renommer / modifier</button>' +
           '<button onclick="document.getElementById(\'s33-folder-action-modal\').remove();s33DeleteFolderConfirm(' + projId + ',\'' + folderId + '\')" style="display:flex;align-items:center;gap:10px;padding:12px 14px;background:var(--surface2);border:1px solid #ef444444;border-radius:var(--radius);font-family:inherit;font-size:13px;font-weight:600;cursor:pointer;color:#ef4444;text-align:left;"><span class="mi mi-sm">delete</span> Supprimer le dossier</button>' +
         '</div>' +
@@ -27608,7 +27623,7 @@ setInterval(() => {
           '<span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">' + na + '</span>' +
         '</div>' +
         '<div class="prospect-card-quick">' +
-          (p.phone ? '<button onclick="event.stopPropagation();window.location.href=\'tel:' + p.phone + '\';" title="Appeler"><span class="mi mi-sm">phone</span></button>' : '') +
+          (p.phone ? '<button onclick="event.stopPropagation();window.location.href=' + s33JsArg('tel:' + p.phone) + ';" title="Appeler"><span class="mi mi-sm">phone</span></button>' : '') +
           (p.email ? '<button onclick="event.stopPropagation();prospectEmail(' + p.id + ');" title="Email"><span class="mi mi-sm">email</span></button>' : '') +
           '<button onclick="event.stopPropagation();prospectMoveStage(' + p.id + ');" title="Déplacer"><span class="mi mi-sm">arrow_forward</span></button>' +
         '</div>' +
@@ -27626,7 +27641,7 @@ setInterval(() => {
             '<div class="prospect-card-name">' + escHTML(p.name || '') + '</div>' +
             (p.company ? '<div class="prospect-card-sub">' + escHTML(p.company) + '</div>' : '') +
           '</div>' +
-          '<span style="padding:2px 8px;background:' + color + '22;color:' + color + ';border-radius:99px;font-size:10px;font-weight:700;white-space:nowrap;">' + p.stage + '</span>' +
+          '<span style="padding:2px 8px;background:' + color + '22;color:' + color + ';border-radius:99px;font-size:10px;font-weight:700;white-space:nowrap;">' + escHTML(p.stage) + '</span>' +
         '</div>' +
         (p.estimated_budget ? '<div class="prospect-card-budget" style="margin-top:8px;">' + formatMoney(p.estimated_budget) + '</div>' : '') +
         (won && !p.converted_to_client_id ? '<button class="btn btn-gold" style="width:100%;margin-top:10px;font-size:12px;padding:6px;" onclick="event.stopPropagation();convertProspectToClient(' + p.id + ')">→ Créer client + projet</button>' : '') +
@@ -29608,7 +29623,7 @@ setInterval(() => {
           return '<div class="s33-reminder-card" style="border-left:3px solid ' + r.color + ';padding:10px 12px;background:var(--surface);border-radius:var(--radius-sm);cursor:pointer;box-shadow:0 1px 2px rgba(0,0,0,.04);" onclick="' + r.action + '">' +
             '<div style="display:flex;align-items:center;gap:8px;">' +
               '<span class="mi" style="color:' + r.color + ';">' + r.icon + '</span>' +
-              '<div style="font-weight:700;font-size:12px;color:var(--text);">' + r.title + '</div>' +
+              '<div style="font-weight:700;font-size:12px;color:var(--text);">' + escHTML(r.title) + '</div>' +
             '</div>' +
             '<div style="font-size:11px;color:var(--text-dim);margin-top:4px;">' + (typeof escHTML === 'function' ? escHTML(r.desc) : r.desc) + '</div>' +
             (r.extra ? '<div style="font-size:10px;color:var(--text-faint);margin-top:2px;">' + (typeof escHTML === 'function' ? escHTML(r.extra) : r.extra) + '</div>' : '') +
@@ -30040,7 +30055,7 @@ setInterval(() => {
         '<div class="admin-doc-icon-svg" style="background:' + iconBg + ';color:' + cat.color + ';">' + iconSvg + '</div>' +
         '<div class="admin-doc-name">' + esc(d.name) + '</div>' +
         '<div class="admin-doc-meta">' +
-          '<div>' + cat.label + (d.file_size ? ' · ' + fmtSize(d.file_size) : '') + '</div>' +
+          '<div>' + esc(cat.label) + (d.file_size ? ' · ' + fmtSize(d.file_size) : '') + '</div>' +
           (tags.length ? '<div>' + tags.map(t => '<span class="admin-doc-tag">' + esc(t) + '</span>').join('') + '</div>' : '') +
         '</div>' +
       '</div>';
@@ -30089,7 +30104,7 @@ setInterval(() => {
       const n = matches.length;
       const sum = hasAmount ? sumOf(matches) : 0;
       const active = selectedSubfolder && selectedSubfolder.toLowerCase() === s.toLowerCase();
-      return '<button class="admin-sub-pill ' + (active?'active':'') + '" onclick="s33SetAdminSub(\'' + s.replace(/'/g,"\\'") + '\')">' + ICONS.folder + ' ' + esc(s) + ' <span class="admin-sub-count">' + n + '</span>' + amtTag(sum) + '</button>';
+      return '<button class="admin-sub-pill ' + (active?'active':'') + '" onclick="s33SetAdminSub(' + s33JsArg(s) + ')">' + ICONS.folder + ' ' + esc(s) + ' <span class="admin-sub-count">' + n + '</span>' + amtTag(sum) + '</button>';
     }).join('');
     const noneSum = hasAmount ? sumOf(catDocs.filter(d => !d.subtype)) : 0;
     const nonePill = noneCount > 0
@@ -33631,7 +33646,7 @@ window.openVisitReport = function(pid) {
   };
   const L = () => T[LANG];
 
-  const esc = s => { const d = document.createElement('div'); d.textContent = s == null ? '' : s; return d.innerHTML; };
+  const esc = s => { const d = document.createElement('div'); d.textContent = s == null ? '' : s; return d.innerHTML.replace(/"/g, '&quot;'); };
   const host = document.getElementById('s33-portal');
   let _lastData = null;
 
@@ -34021,7 +34036,7 @@ window.openVisitReport = function(pid) {
             const nCom = ((_lastData && _lastData.plan_comments) || []).filter(function(c) { return c.media_id === dc.id; }).length;
             return '<button onclick="s33pPlanOpen(' + dc.id + ')" style="background:#fff;border:1.5px solid #F97316;color:#F97316;border-radius:99px;padding:6px 14px;font-size:12px;font-weight:700;cursor:pointer;font-family:inherit;flex-shrink:0;"><span class="mi" style="font-size:13px;vertical-align:-2px;">push_pin</span> ' + t.planComment + (nCom ? ' (' + nCom + ')' : '') + '</button>';
           })() +
-          '<a href="' + (dc.src || '#') + '" target="_blank" rel="noopener" style="font-size:12px;color:#F97316;font-weight:700;flex-shrink:0;text-decoration:none;">' + t.open + '</a>' +
+          '<a href="' + esc(dc.src || '#') + '" target="_blank" rel="noopener" style="font-size:12px;color:#F97316;font-weight:700;flex-shrink:0;text-decoration:none;">' + t.open + '</a>' +
         '</div>';
       };
       // Regrouper par dossier en préservant l'ordre d'apparition
@@ -34059,13 +34074,13 @@ window.openVisitReport = function(pid) {
         data.photos.map(function(ph) {
           if (ph.isVideo) {
             return '<div onclick="s33pPlayVideo(this)" data-src="' + esc(ph.src || '') + '" style="position:relative;aspect-ratio:1;border-radius:10px;overflow:hidden;background:#141414;cursor:pointer;grid-column:span 2;">' +
-              (ph.thumb ? '<img src="' + ph.thumb + '" alt="" style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opacity:.8;">' : '') +
+              (ph.thumb ? '<img src="' + esc(ph.thumb) + '" alt="" style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opacity:.8;">' : '') +
               '<span class="mi" style="position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:46px;color:#fff;text-shadow:0 2px 14px rgba(0,0,0,.7);">play_circle</span>' +
               '<span style="position:absolute;bottom:6px;' + (LANG === 'ar' ? 'left' : 'right') + ':8px;background:rgba(0,0,0,.65);color:#fff;font-size:9px;font-weight:800;letter-spacing:.08em;border-radius:99px;padding:2px 8px;">' + t.video + '</span>' +
             '</div>';
           }
-          return '<a href="' + (ph.src || '#') + '" target="_blank" rel="noopener" style="display:block;aspect-ratio:1;border-radius:10px;overflow:hidden;background:#f0f0f0;">' +
-            '<img src="' + (ph.src || '') + '" alt="' + esc(ph.name) + '" loading="lazy" style="width:100%;height:100%;object-fit:cover;display:block;">' +
+          return '<a href="' + esc(ph.src || '#') + '" target="_blank" rel="noopener" style="display:block;aspect-ratio:1;border-radius:10px;overflow:hidden;background:#f0f0f0;">' +
+            '<img src="' + esc(ph.src || '') + '" alt="' + esc(ph.name) + '" loading="lazy" style="width:100%;height:100%;object-fit:cover;display:block;">' +
           '</a>';
         }).join('') + '</div>', { count: data.photos.length });
     }
@@ -34520,7 +34535,7 @@ window.openVisitReport = function(pid) {
 
   const myId   = () => String((window.currentUser || {}).id || '');
   const myName = () => (window.currentUser || {}).name || 'Moi';
-  const esc = s => { const d = document.createElement('div'); d.textContent = s == null ? '' : s; return d.innerHTML; };
+  const esc = s => { const d = document.createElement('div'); d.textContent = s == null ? '' : s; return d.innerHTML.replace(/"/g, '&quot;'); };
 
   function roster() {
     return (db.teamMembers || []).filter(m => m.active !== false && String(m.user_id) !== myId());
@@ -34867,7 +34882,7 @@ window.openVisitReport = function(pid) {
     if (m.att_mime.indexOf('image/') === 0) {
       const src = _thumbs[m.id] || m.att_thumb || '';
       if (!src) return '<div style="width:170px;height:110px;border-radius:10px;background:var(--surface2);display:flex;align-items:center;justify-content:center;color:var(--text-faint);font-size:11px;' + mb + '">Photo…</div>';
-      return '<img src="' + src + '" onclick="s33MsgAttOpen(\'' + m.id + '\')" alt="" style="max-width:min(230px,58vw);border-radius:10px;display:block;cursor:pointer;' + mb + '">';
+      return '<img src="' + escHTML(src) + '" onclick="s33MsgAttOpen(\'' + m.id + '\')" alt="" style="max-width:min(230px,58vw);border-radius:10px;display:block;cursor:pointer;' + mb + '">';
     }
     if (m.att_mime.indexOf('audio/') === 0) {
       return '<button onclick="s33MsgAttPlay(\'' + m.id + '\', this)" style="display:flex;align-items:center;gap:8px;background:none;border:none;cursor:pointer;color:inherit;font-family:inherit;font-size:13px;font-weight:700;padding:2px 0;' + mb + '"><span class="mi" style="font-size:26px;">play_circle</span> Message vocal</button>';
@@ -35057,7 +35072,7 @@ window.openVisitReport = function(pid) {
     if (m.att_mime.indexOf('image/') === 0) {
       const ov = document.createElement('div');
       ov.style.cssText = 'position:fixed;inset:0;z-index:9999;background:rgba(0,0,0,.88);display:flex;align-items:center;justify-content:center;padding:18px;cursor:pointer;';
-      ov.innerHTML = '<img src="' + m.att_data + '" style="max-width:100%;max-height:94vh;border-radius:10px;">';
+      ov.innerHTML = '<img src="' + escHTML(m.att_data) + '" style="max-width:100%;max-height:94vh;border-radius:10px;">';
       ov.onclick = function() { ov.remove(); };
       document.body.appendChild(ov);
       return;
@@ -35083,7 +35098,7 @@ window.openVisitReport = function(pid) {
     const m = await _attFull(id);
     if (!m) { toast('Audio introuvable'); if (btn) btn.disabled = false; return; }
     const wrap = document.createElement('span');
-    wrap.innerHTML = '<audio controls autoplay src="' + m.att_data + '" style="height:36px;max-width:min(230px,58vw);"></audio>';
+    wrap.innerHTML = '<audio controls autoplay src="' + escHTML(m.att_data) + '" style="height:36px;max-width:min(230px,58vw);"></audio>';
     if (btn) btn.replaceWith(wrap.firstChild);
   };
 
@@ -39904,7 +39919,7 @@ window.openVisitReport = function(pid) {
     const bootF = () => {
       const host = document.getElementById('s33-portal');
       if (!host) return setTimeout(bootF, 60);
-      const esc = v => { const dv = document.createElement('div'); dv.textContent = v == null ? '' : String(v); return dv.innerHTML; };
+      const esc = v => { const dv = document.createElement('div'); dv.textContent = v == null ? '' : String(v); return dv.innerHTML.replace(/"/g, '&quot;'); };
       const fmtD = v => { try { return new Date(String(v).slice(0, 10) + 'T00:00').toLocaleDateString('fr-FR'); } catch(_) { return ''; } };
       const shell = inner => '<div style="max-width:560px;margin:0 auto;padding:28px 18px 60px;font-family:Inter,system-ui,sans-serif;color:#1a1a1a;">' +
         '<div style="text-align:center;margin-bottom:22px;"><div style="font-size:20px;font-weight:800;">STUDIO <span style="color:#F97316;">33</span> <span style="font-weight:400;color:#777;font-size:13px;">ARCHITECTS</span></div>' +
@@ -39969,7 +39984,7 @@ window.openVisitReport = function(pid) {
     const boot = () => {
       const host = document.getElementById('s33-portal');
       if (!host) return setTimeout(boot, 60);
-      const esc = s => { const dv = document.createElement('div'); dv.textContent = s == null ? '' : s; return dv.innerHTML; };
+      const esc = s => { const dv = document.createElement('div'); dv.textContent = s == null ? '' : s; return dv.innerHTML.replace(/"/g, '&quot;'); };
       const shell = inner => '<div style="max-width:560px;margin:0 auto;padding:28px 18px 60px;font-family:Inter,system-ui,sans-serif;color:#1a1a1a;">' +
         '<div style="text-align:center;margin-bottom:22px;"><div style="font-size:20px;font-weight:800;">STUDIO <span style="color:#F97316;">33</span> <span style="font-weight:400;color:#777;font-size:13px;">ARCHITECTS</span></div>' +
         '<div style="font-size:11px;color:#aaa;letter-spacing:.08em;text-transform:uppercase;margin-top:4px;">Signature de devis</div></div>' + inner + '</div>';
@@ -40323,7 +40338,7 @@ window.openVisitReport = function(pid) {
         '<div style="display:flex;gap:10px;align-items:baseline;padding:8px 0;border-bottom:1px solid var(--surface2);flex-wrap:wrap;">' +
           '<span style="font-family:\'DM Mono\',monospace;font-size:10.5px;color:var(--text-faint);flex-shrink:0;">' + fmt(r.created_at) + '</span>' +
           '<span style="font-size:11.5px;font-weight:700;color:var(--gold);flex-shrink:0;">' + escHTML(r.user_name || '?') + '</span>' +
-          '<span style="font-size:12px;color:var(--text);flex:1;min-width:180px;">' + (r.description || '') + '</span>' +
+          '<span style="font-size:12px;color:var(--text);flex:1;min-width:180px;">' + escHTML(r.description || '') + '</span>' +
         '</div>').join('')
       : '<div style="padding:16px 0;color:var(--text-faint);font-size:13px;">Aucune entrée' + (q ? ' pour cette recherche' : '') + '.</div>') +
       '</div>' +
@@ -42560,7 +42575,7 @@ window.openVisitReport = function(pid) {
   'use strict';
   const FN = 'https://yjxcqptgugatrxeyzrdc.supabase.co/functions/v1';
   const qp = new URLSearchParams(location.search);
-  const escT = s => { const dv = document.createElement('div'); dv.textContent = s == null ? '' : String(s); return dv.innerHTML; };
+  const escT = s => { const dv = document.createElement('div'); dv.textContent = s == null ? '' : String(s); return dv.innerHTML.replace(/"/g, '&quot;'); };
   const GRAVL = { mineur: ['Mineur', '#f59e0b'], majeur: ['Majeur', '#f97316'], bloquant: ['Bloquant', '#ef4444'] };
 
   /* ── Côté interne : partage de l espace entreprise ─────────────── */

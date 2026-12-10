@@ -362,7 +362,20 @@ Chaque fonction vérifie qui l'appelle :
   passe, clés d'API, clés de garde. Les secrets vont dans les secrets des
   fonctions Supabase, saisis par Chaima dans le tableau de bord.
 - Tout texte venant de l'extérieur (client, signataire, artisan, nom saisi)
-  s'affiche échappé (`escHTML`).
+  s'affiche échappé (`escHTML`). Cela vaut pour tout champ lu dans la base
+  (nom, notes, téléphone, catégorie, lien…), y compris dans un `title`, un
+  `alt`, un `href` ou un `value` (passage complet du 10/12/2026).
+  - `escHTML` protège `& < > "`, **pas l'apostrophe** : un attribut s'écrit
+    toujours entre guillemets doubles.
+  - Dans un `onclick="…"`, un texte saisi ne s'écrit jamais entre apostrophes,
+    ni avec `replace(/'/g, …)` : le navigateur décode les entités avant de
+    lire le JavaScript (un dossier « Plans d'exécution » ne s'ouvrait plus,
+    un document « Titre d'occupation.pdf » ne se téléchargeait plus). On
+    passe un identifiant (`downloadDocById(id)` retrouve le nom tout seul),
+    ou `s33JsArg(texte)`, qui rend une chaîne JavaScript complète :
+    `onclick="s33OpenFolder(' + p.id + ',' + s33JsArg(f.name) + ')"`.
+  - Les aides locales des pages publiques (`esc`, `escT`) protègent aussi les
+    guillemets : elles servent dans des attributs.
 - **Aucun emoji dans l'interface** : icônes Material Symbols uniquement.
 - Interface en **français** ; montants en **MAD**.
 - Pas de dépendance externe ajoutée, pas d'outil de compilation.

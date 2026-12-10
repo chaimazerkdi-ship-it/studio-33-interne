@@ -118,6 +118,50 @@ ligne), sans framework ni étape de compilation.
   fiche projet montre les PV et les comptes-rendus de réunion (`reunions`).
   Une réserve levée : `statut: 'levée'` (avec accent) et `levee_date`.
   `chantier_visites` n'est plus écrite.
+- **Mes chantiers** (10/12/2026, demande de Chaima : le PV n'était « pas
+  intuitif ») : l'entrée du menu (page `pvchantier`) montre les projets en
+  phase `Chantier` avec leur photo ; un chantier s'ouvre sur sa fiche
+  (`s33McOuvrir(pid)`, onglets Avancement / Points / PV / Plans ; depuis une
+  fiche projet : `s33McAller(pid)`). Tout l'affichage passe par
+  `renderContent()`.
+  - **Secteurs** : liste `SECTEURS` (28, dans l'ordre des travaux, avec un
+    poids). Une jauge par secteur dans `pv_chantier.avancement_lots`
+    (`{ clé: 0-100 }`), reprise de la visite précédente ; `avancement_pct` =
+    `pctGlobal()` (moyenne pondérée), calculé à l'enregistrement, jamais saisi.
+    Un ancien PV sans jauges garde son pourcentage. Le nom d'un secteur sert
+    de « lot » d'un point : ne pas le renommer sans reprendre les points.
+  - **Réglages d'un chantier** : `projects.chantier` =
+    `{ plans: [{ id, niveau, media_id, page, image_path }], nc: [secteurs qui
+    ne le concernent pas], intervenants: { rôle: nom } }`, toujours écrit par
+    `majChantier(pid, modifier)` (relire, modifier, écrire). Jamais d'image
+    dedans : la ligne du projet est lue à chaque ouverture.
+  - **Intervenants** : cases à cocher (`INTERVENANTS`), nom facultatif ;
+    rangés dans `pv.presents` (`{ role, nom, entreprise }`). Un présent peut
+    donc n'avoir qu'un rôle.
+  - **Points** : réserves et actions réunies. Un point = une ligne
+    `chantier_reserves` (secteur → `lot`, quoi → `description`, pour quand →
+    `deadline`, qui → `entreprise`) ; la gravité n'est plus demandée
+    (`mineur`). Même formulaire partout : `ouvrirPoint(ctx)`. Hors visite, le
+    point va dans le brouillon du chantier, repris ou créé
+    (`dansBrouillon()`). Les anciennes « actions » ne s'affichent que dans les
+    PV qui en ont.
+  - **Plans par niveau** : une page de plan est rendue une fois en image,
+    déposée dans le stockage (`proj/<id>/Plans_chantier/`), et les points y
+    sont des repères (`chantier_reserves.plan` = `{ plan_id, niveau, x, y }`,
+    x et y entre 0 et 1 ; dans un brouillon : annotation `t: 'pin'`).
+  - **Une visite** : `renderEditor()` garde la position de l'écran,
+    `majSec(nom)` ne redessine qu'une partie. Enregistrement automatique 2 s
+    après le dernier geste ; `saveCur()` passe en file (une écriture à la
+    fois) et n'envoie que les colonnes modifiées. Une visite neuve non
+    touchée ne laisse pas de brouillon.
+  - **Lecture** : `loadAll()` lit les PV **sans** `photos` ni `sign_data`
+    (`PV_LEGER` : 15 Ko au lieu de 3,4 Mo en décembre 2026). Avant d'ouvrir ou
+    d'examiner un PV : `await pvComplet(id)`. Sans cette lecture, rien ne
+    s'ouvre : un PV ouvert sans ses photos les effacerait à l'enregistrement.
+  - **PV imprimé** (`buildPdf`) : présents, avancement par secteur, tableau
+    de suivi des points précédents (délai, statut — gardé dans `pv.rappel` à
+    la fin de la visite), nouveaux points en bordereau par lot, décisions,
+    repérage sur plan, puis les photos à **12 par page** (grille 3 × 4).
 - **Rapports — vu et avis** (24/11/2026) : colonnes `daily_reports.vu_le`,
   `avis` (`bien` / `a_revoir`), `avis_commentaire`, `avis_le`, écrites par
   l'admin principale seule (déclencheur `s33_garde_avis_rapport` : pour les
@@ -203,10 +247,11 @@ ligne), sans framework ni étape de compilation.
     rien de lu au premier chargement → écran `s33EcranServeurMuet()` avec
     « Réessayer », pas une app vide. `logout()` vide `db` (`s33DbVider()`) :
     rien ne reste pour la personne suivante sur le même poste.
-  - **Rien de lourd à l'ouverture** : les PV de chantier (avec leurs photos)
-    ne se chargent qu'à l'entrée dans la page PV ou à l'ouverture d'un PV
-    (`loadAll()` du module) ; le compteur « à valider » de l'admin est une
-    lecture des seuls identifiants (`compterAttente()`).
+  - **Rien de lourd à l'ouverture** : les PV de chantier ne se chargent qu'à
+    l'entrée dans « Mes chantiers » (`loadAll()` du module, sans leurs
+    photos) ; les photos d'un PV ne sont lues qu'en l'ouvrant
+    (`pvComplet(id)`) ; le compteur « à valider » de l'admin est une lecture
+    des seuls identifiants (`compterAttente()`).
 - **Règles d'accès (RLS)** : dans une politique, une fonction s'écrit toujours
   `(select public.s33_voit('…'))`, `(select public.s33_is_admin())`,
   `(select auth.uid())` : sans le `select`, elle est recalculée pour chaque

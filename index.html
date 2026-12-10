@@ -3407,7 +3407,7 @@
 // ═══ VERSION DE L'APP + DÉTECTION DE MISE À JOUR ═══
 // Le numéro de version est visible sur l'écran de connexion ; quand une
 // nouvelle version est publiée, une barre « Recharger » apparaît.
-const S33_BUILD = '2026-12-10.2 — Ouverture en une seule vague';
+const S33_BUILD = '2026-12-10.3 — Mes chantiers';
 (function() {
   const tag = document.getElementById('s33-build-tag');
   if (tag) tag.textContent = 'Version ' + S33_BUILD;
@@ -8226,7 +8226,7 @@ const S33_SHORTCUTS = [
   { icon: 'request_quote',  color: '#c9a96e', label: 'Générer un devis',           action: "navigate('devis')",           perm: 'devis' },
   { icon: 'contacts',       color: '#3b82f6', label: 'Ajouter un contact pro',     action: "openContactModal()",          perm: 'contacts' },
   { icon: 'local_shipping', color: '#f59e0b', label: 'Ajouter un fournisseur',     action: "openSupplierModal()" },
-  { icon: 'construction',   color: '#10b981', label: 'Mes chantiers',              action: "s33McAccueil();navigate('pvchantier')" },
+  { icon: 'foundation',     color: '#10b981', label: 'Mes chantiers',              action: "s33McAccueil();navigate('pvchantier')" },
   { icon: 'groups',         color: '#0ea5e9', label: 'Réunion client',             action: "s33ReuNew()" },
   { icon: 'event',          color: '#ef4444', label: 'Ajouter au calendrier',      action: "navigate('calendar');setTimeout(function(){openCalEventModal();},150)" },
   { icon: 'edit_note',      color: '#06b6d4', label: 'Écrire mon rapport',         action: "navigate('rapport')" },
@@ -35304,7 +35304,7 @@ window.openVisitReport = function(pid) {
         '<span class="ch-chip">' + _chPvs.length + ' PV' + (_chReunions.length ? ' · ' + _chReunions.length + ' réunion' + (_chReunions.length > 1 ? 's' : '') : '') + '</span>' +
         (open.length ? '<span class="ch-badge ouverte">' + open.length + ' réserve' + (open.length > 1 ? 's' : '') + ' ouverte' + (open.length > 1 ? 's' : '') + '</span>' : '') +
         '<div style="flex:1;"></div>' +
-        '<button class="ch-btn" style="background:var(--surface2);color:var(--text);border:1px solid var(--border);" onclick="s33McAller(' + pid + ')"><span class="mi mi-sm">construction</span> Ouvrir le chantier</button>' +
+        '<button class="ch-btn" style="background:var(--surface2);color:var(--text);border:1px solid var(--border);" onclick="s33McAller(' + pid + ')"><span class="mi mi-sm">foundation</span> Ouvrir le chantier</button>' +
         '<button class="ch-btn" style="background:var(--gold);color:#fff;" onclick="s33PvNouveauPour(' + pid + ')"><span class="mi mi-sm">fact_check</span> Nouvelle visite</button>' +
         '<button class="ch-btn" style="background:var(--surface2);color:var(--text);border:1px solid var(--border);" onclick="s33ChReserveModal(' + pid + ')">+ Réserve</button>' +
       '</div>' +
@@ -36288,7 +36288,7 @@ window.openVisitReport = function(pid) {
   function normChantier(c) {
     c = (c && typeof c === 'object' && !Array.isArray(c)) ? c : {};
     return {
-      plans: Array.isArray(c.plans) ? c.plans.filter(x => x && x.id && x.image_path) : [],
+      plans: Array.isArray(c.plans) ? c.plans.filter(x => x && /^[A-Za-z0-9_-]{1,40}$/.test(String(x.id || '')) && typeof x.image_path === 'string' && x.image_path) : [],
       nc: Array.isArray(c.nc) ? c.nc.filter(k => SECTEURS.some(s => s.k === k)) : [],
       intervenants: (c.intervenants && typeof c.intervenants === 'object' && !Array.isArray(c.intervenants)) ? Object.assign({}, c.intervenants) : {}
     };
@@ -36360,8 +36360,13 @@ window.openVisitReport = function(pid) {
     'validation_history,pdf_media_id,pdf_url,diffused_at,created_by,created_at,updated_at,sign_token,director_comments,' +
     'avancement_pct,avancement_lots';
   let _pourQui = null;         // personne pour qui _pvs a ete charge
-  async function loadAll(force) {
-    if (_loaded && !force) return;
+  let _lecture = null;         // lecture en cours, partagee par ceux qui la demandent
+  function loadAll(force) {
+    if (_loaded && !force) return Promise.resolve();
+    if (!_lecture) _lecture = lireTout().then(() => { _lecture = null; }, () => { _lecture = null; });
+    return _lecture;
+  }
+  async function lireTout() {
     try {
       const [pvs, res] = await Promise.all([
         sbFetch('pv_chantier', 'GET', null, '?deleted_at=is.null&order=id.desc&select=' + PV_LEGER, true),
@@ -36568,7 +36573,7 @@ window.openVisitReport = function(pid) {
     '.pvch-pf-t{font-size:15px;font-weight:800;color:var(--text);margin-bottom:12px;}' +
     '.pvch-feuille .pvch-field{margin-bottom:10px;}' +
     '@media(min-width:700px){.pvch-voile{align-items:center;padding:16px;}.pvch-feuille{border-radius:18px;}}' +
-    '@media(max-width:640px){.pvch-grille{grid-template-columns:1fr;}.pvch-f-titre b{font-size:20px;}.pvch-plan-cadre{max-height:62vh;}}';
+    '@media(max-width:640px){.pvch-grille{grid-template-columns:1fr;}.pvch-f-titre b{font-size:20px;}.pvch-plan-cadre{max-height:62vh;}#pvch-content{padding-bottom:96px;}}';
 
   function injectNav() {
     const pastille = id => '<span id="' + id + '" style="display:none;margin-left:auto;background:#f59e0b;color:#fff;font-size:10px;font-weight:800;border-radius:99px;min-width:18px;height:18px;align-items:center;justify-content:center;padding:0 5px;">0</span>';
@@ -36576,7 +36581,7 @@ window.openVisitReport = function(pid) {
       const ref = document.getElementById('nav-pv');
       if (ref) ref.insertAdjacentHTML('beforebegin',
         '<div class="nav-item" id="nav-pvchantier" onclick="s33McAccueil();navigate(\'pvchantier\')">' +
-          '<span class="nav-icon"><span class="mi">construction</span></span><span class="nav-text">Mes chantiers</span>' +
+          '<span class="nav-icon"><span class="mi">foundation</span></span><span class="nav-text">Mes chantiers</span>' +
           pastille('nav-pvch-badge') +
         '</div>');
     }
@@ -36584,7 +36589,7 @@ window.openVisitReport = function(pid) {
       const ref = document.getElementById('mnav-more-pv');
       if (ref) ref.insertAdjacentHTML('beforebegin',
         '<div class="mobile-more-item" id="mnav-pvchantier" onclick="s33McAccueil();mobileNavigate(\'pvchantier\'); closeMobileMore()">' +
-          '<span class="mnav-icon"><span class="mi">construction</span></span> Mes chantiers' +
+          '<span class="mnav-icon"><span class="mi">foundation</span></span> Mes chantiers' +
           pastille('mnav-pvch-badge') +
         '</div>');
     }
@@ -36687,7 +36692,7 @@ window.openVisitReport = function(pid) {
     if (st) st.textContent = enCh.length + ' projet' + (enCh.length > 1 ? 's' : '') + ' en chantier';
     let h = alertesHTML();
     h += enCh.length ? '<div class="pvch-grille">' + enCh.map(carteHTML).join('') + '</div>'
-      : '<div class="pvch-vide"><span class="mi" style="font-size:40px;display:block;margin-bottom:8px;color:var(--text-dim);">construction</span>' +
+      : '<div class="pvch-vide"><span class="mi" style="font-size:40px;display:block;margin-bottom:8px;color:var(--text-dim);">foundation</span>' +
         '<div style="font-size:14px;font-weight:700;color:var(--text-dim);">Aucun projet en chantier</div>' +
         '<div>Un projet apparaît ici quand sa phase est « Chantier ».</div></div>';
     if (autres.length) h += '<div class="pvch-titre2">Autres projets avec des visites</div><div class="pvch-grille">' + autres.map(carteHTML).join('') + '</div>';
@@ -36727,7 +36732,7 @@ window.openVisitReport = function(pid) {
     const deja = _chantier != null;
     _chantier = pid; _ongletCh = 'avancement'; _filPts = 'o'; _planId = null; _planZoom = 1;
     // Le bouton retour du telephone referme la fiche au lieu de quitter l'app
-    if (!deja) { try { history.pushState({ s33mc: 1 }, ''); } catch(_) {} }
+    if (!deja && !(history.state && history.state.s33mc)) { try { history.pushState({ s33mc: 1 }, ''); } catch(_) {} }
     renderContent();
     hautDePage();
   };
@@ -37283,7 +37288,7 @@ window.openVisitReport = function(pid) {
         const nAnno = (ph.annotations || []).length;
         const nRes = (ph.annotations || []).filter(a => a.n).length;
         return '<div class="pvch-photo" onclick="s33PvAnno(' + i + ')">' +
-          (ph.tn ? '<img src="' + ph.tn + '" alt="">' : '<div style="display:flex;align-items:center;justify-content:center;height:100%;color:#666;"><span class="mi" style="font-size:30px;">image</span></div>') +
+          (ph.tn ? '<img src="' + esc(ph.tn) + '" alt="">' : '<div style="display:flex;align-items:center;justify-content:center;height:100%;color:#666;"><span class="mi" style="font-size:30px;">image</span></div>') +
           (nRes ? '<span style="position:absolute;top:6px;left:6px;background:#e53935;color:#fff;font-size:10px;font-weight:800;border-radius:99px;padding:2px 8px;">' + nRes + ' point' + (nRes > 1 ? 's' : '') + '</span>' : (nAnno ? '<span style="position:absolute;top:6px;left:6px;background:rgba(0,0,0,.6);color:#fff;font-size:10px;border-radius:99px;padding:2px 8px;">' + nAnno + ' annot.</span>' : '')) +
           '<button onclick="event.stopPropagation();s33PvDelPhoto(' + i + ')" title="Retirer la photo" style="position:absolute;top:6px;right:6px;background:rgba(0,0,0,.6);border:none;color:#fff;width:24px;height:24px;border-radius:50%;cursor:pointer;font-size:14px;line-height:1;">×</button>' +
           '<span style="position:absolute;bottom:6px;right:8px;background:rgba(0,0,0,.55);color:#fff;font-size:9px;border-radius:99px;padding:2px 7px;">' + (ph.plan ? 'Plan' : num) + '</span>' +
@@ -37342,7 +37347,7 @@ window.openVisitReport = function(pid) {
           '<div style="font-size:11px;color:var(--text-faint);">' + (pid ? esc(projName(pid)) : 'Projet non choisi') + ' · <span id="pvch-ed-etat">' + (_cur.id ? 'brouillon enregistré' : 'pas encore enregistré') + '</span></div>' +
         '</div>' +
         '<button class="pvch-btn" style="background:var(--surface2);color:var(--text);border:1px solid var(--border);" onclick="s33PvSave(true)"><span class="mi" style="font-size:14px;">save</span> Enregistrer</button>' +
-        '<button class="pvch-btn" style="background:var(--gold);color:#fff;" onclick="s33PvFinish()"><span class="mi" style="font-size:14px;">task_alt</span> Terminer le PV</button>' +
+        '<button class="pvch-btn pvch-hide-m" style="background:var(--gold);color:#fff;" onclick="s33PvFinish()"><span class="mi" style="font-size:14px;">task_alt</span> Terminer le PV</button>' +
       '</div>' +
       '<div id="pvch-ed-corps" style="max-width:860px;margin:0 auto;padding:16px 14px 90px;">' +
         (_cur.statut === 'a_corriger' && lastComment(_cur) ? '<div style="margin-bottom:14px;padding:11px 14px;background:rgba(239,68,68,.07);border-left:3px solid #ef4444;border-radius:8px;font-size:12.5px;color:var(--text);"><b>Commentaire du directeur :</b> ' + esc(lastComment(_cur)) + '</div>' : '') +
@@ -37369,7 +37374,7 @@ window.openVisitReport = function(pid) {
   // seulement ce qui a change (voir saveCur).
   let _tAuto = null;
   function toucher() {
-    if (!_cur) return;
+    if (!_cur || _cur._fin) return;      // pendant « Terminer le PV », c'est lui qui enregistre
     _cur._touche = true;
     clearTimeout(_tAuto);
     _tAuto = setTimeout(async () => {
@@ -37542,10 +37547,10 @@ window.openVisitReport = function(pid) {
   // Message lisible a la place d'un « Erreur d'enregistrement » muet
   function raisonErreur(e) {
     const m = String((e && e.message) || e || '');
-    if (/^Timeout/i.test(m) || /abort/i.test(m)) return 'la connexion est trop lente, l envoi a ete interrompu';
+    if (/^Timeout/i.test(m) || /abort/i.test(m)) return 'la connexion est trop lente, l\'envoi a été interrompu';
     if (/Failed to fetch|NetworkError|network/i.test(m)) return 'pas de connexion au serveur';
     const code = m.match(/^(\d{3}):/);
-    if (code) return 'le serveur a refuse (erreur ' + code[1] + ')';
+    if (code) return 'le serveur a refusé (erreur ' + code[1] + ')';
     return m.slice(0, 90) || 'raison inconnue';
   }
 
@@ -37787,7 +37792,7 @@ window.openVisitReport = function(pid) {
   function drawShape(ctx, a, W, H) {
     if (a.t === 'pin') {
       // Repere numerote sur un plan : la pointe est a l'endroit touche
-      const r = Math.max(13, W / 62), x = a.x * W, y = a.y * H;
+      const r = Math.max(13, W / 52), x = a.x * W, y = a.y * H;
       ctx.fillStyle = '#e53935'; ctx.strokeStyle = '#fff'; ctx.lineWidth = Math.max(2, r / 5);
       ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x - r * 0.6, y - r * 1.3); ctx.lineTo(x + r * 0.6, y - r * 1.3); ctx.closePath(); ctx.fill();
       ctx.beginPath(); ctx.arc(x, y - r * 1.9, r, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
@@ -38551,6 +38556,7 @@ window.openVisitReport = function(pid) {
     if (!_cur.visit_date) { toast('Indiquez la date de visite'); return; }
     if (!confirm('Terminer le PV ' + _cur.ref + ' ?\n\nLe PDF sera créé et le PV passera « En attente de validation » du directeur. Il ne sera PAS diffusé avant validation.')) return;
     clearTimeout(_tAuto);
+    _cur._fin = true;
     toast('Création du PV en cours…');
     let step = 'enregistrement du brouillon';
     try {
@@ -38676,6 +38682,7 @@ window.openVisitReport = function(pid) {
       toast('PV terminé — en attente de validation du directeur');
     } catch(e) {
       console.error('finish PV', e);
+      if (_cur) _cur._fin = false;
       toast('Erreur — étape « ' + step + ' »' + (e && e.message ? ' : ' + String(e.message).slice(0, 110) : '') + '. Le brouillon est conservé, réessayez.');
     }
   };
@@ -39263,7 +39270,7 @@ window.openVisitReport = function(pid) {
         try {
           injectNav();
           // Autre personne sur le meme poste : rien ne reste de la precedente
-          if (_pourQui !== moiId()) { _pvs = []; _res = []; _loaded = false; _pourQui = moiId(); _nbAttente = 0; _nbAttenteLe = 0; }
+          if (_pourQui !== moiId()) { _pvs = []; _res = []; _loaded = false; _pourQui = moiId(); _nbAttente = 0; _nbAttenteLe = 0; _chantier = null; _vue = 'chantiers'; _planId = null; _pinChoisi = null; }
           updateNavBadge();
           compterAttente();
         } catch(_) {}
@@ -42773,7 +42780,8 @@ window.openVisitReport = function(pid) {
         '<div style="background:#fff;border:1px solid #eee;border-radius:16px;padding:22px;box-shadow:0 4px 20px rgba(0,0,0,.05);">' +
           '<div style="display:flex;align-items:center;gap:7px;font-size:11px;font-weight:800;letter-spacing:.07em;text-transform:uppercase;color:#e53935;margin-bottom:10px;"><span class="mi" style="font-size:16px;">build</span>Réserves à corriger (' + res.length + ')</div>' +
           (res.length ? res.map(r => {
-            const g = GRAVL[r.gravite] || null;
+            // La gravite n'est plus demandee (tout nouveau point vaut « mineur ») : seules les anciennes mentions fortes s'affichent
+            const g = (r.gravite === 'majeur' || r.gravite === 'bloquant') ? (GRAVL[r.gravite] || null) : null;
             return '<div style="padding:12px 0;border-top:1px solid #f5f2ea;">' +
               '<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">' +
                 '<b style="font-family:monospace;color:#e53935;font-size:12.5px;">' + escT((r.pv_ref ? r.pv_ref + '.' : 'R') + (r.point_num || r.id)) + '</b>' +
@@ -43145,7 +43153,7 @@ window.openVisitReport = function(pid) {
       { t: 'tip', x: 'Les filtres En retard / Urgentes / Aujourd’hui / Terminées se trouvent en haut de la vue « Ma journée ».' }
     ] },
 
-    { id: 'pv', icon: 'construction', part: 1, title: 'Mes chantiers et PV de chantier', blocks: [
+    { id: 'pv', icon: 'foundation', part: 1, title: 'Mes chantiers et PV de chantier', blocks: [
       { t: 'p', x: '« Mes chantiers » regroupe tout ce qui concerne un chantier : son avancement, ses visites (PV), ses points à suivre et ses plans.' },
       { t: 'warn', x: 'Ne confonds pas avec « Réunions clients » : là, c’est le compte-rendu d’une réunion avec un client. Rien à voir avec le chantier.' },
       { t: 'h', x: 'Ouvrir un chantier' },

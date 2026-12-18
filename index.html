@@ -3431,7 +3431,7 @@
 // ═══ VERSION DE L'APP + DÉTECTION DE MISE À JOUR ═══
 // Le numéro de version est visible sur l'écran de connexion ; quand une
 // nouvelle version est publiée, une barre « Recharger » apparaît.
-const S33_BUILD = '2026-12-10.5 — Projets regroupes, bouton Livre, absences';
+const S33_BUILD = '2026-12-18.1 — Concours compression automatique des PDF';
 (function() {
   const tag = document.getElementById('s33-build-tag');
   if (tag) tag.textContent = 'Version ' + S33_BUILD;
@@ -10731,6 +10731,34 @@ const CO_DOC_ICON  = { dossier:'folder', plaquette:'auto_stories', a3:'descripti
 
 let _coFilter = 'tous';
 let _coPendingFiles = {}; // { dossier: File, plaquette: File, a3: File, a0: File }
+// Limite du stockage : 50 Mo par fichier (seau admin-docs). Au-delà de 49 Mo,
+// l'app compresse elle-même le PDF au moment où on le joint (demande de
+// Chaima, 18/12/2026 : il fallait sortir de l'app pour compresser la plaquette).
+const S33_CO_MAX_OCTETS = 49 * 1024 * 1024;
+let _coCompression = {};  // { doc: { enCours } } — la compression en cours de chaque document
+let _coCreeIci = null;    // identifiant du concours créé dans cette fenêtre (un fichier pas parti se réessaie)
+const _coMo = o => (o / 1024 / 1024).toFixed(1).replace('.', ',') + ' Mo';
+function coCompressionEnCours() {
+  return Object.keys(_coCompression).some(d => _coCompression[d] && _coCompression[d].enCours);
+}
+// « Enregistrer » attend la fin d'une compression. Pendant un enregistrement, on n'y touche pas.
+function coMajBouton() {
+  const btn = document.getElementById('co-save-btn');
+  if (!btn || btn.dataset.envoi === '1') return;
+  const enCours = coCompressionEnCours();
+  btn.disabled = enCours;
+  btn.textContent = enCours ? 'Compression en cours…' : 'Enregistrer';
+}
+// Le libellé sous la case : discret tant qu'il n'y a rien, bien visible pendant
+// une compression, rouge quand le fichier n'a pas pu être joint.
+function coLibelle(doc, texte, etat) {
+  const el = document.getElementById('co-file-' + doc + '-name');
+  if (!el) return;
+  el.textContent = texte;
+  el.style.color = etat === 'travail' ? 'var(--gold)' : etat === 'refus' ? 'var(--red)' : etat === 'joint' ? 'var(--text-dim)' : 'var(--text-faint)';
+  el.style.fontWeight = (etat === 'travail' || etat === 'refus') ? '700' : '';
+  el.style.fontSize = etat ? '11px' : '10px';
+}
 
 function renderConcours() {
   const all  = db.concours || [];
@@ -10860,6 +10888,9 @@ function openConcoursModal(id) {
   document.getElementById('co-classement').value   = co?.classement || '';
   document.getElementById('co-notes').value        = co?.notes || '';
   _coPendingFiles = {};
+  _coCompression = {};      // une compression lancée pour une autre fiche est abandonnée
+  _coCreeIci = null;
+  coMajBouton();
   // Documents
   CO_DOCS.forEach(d => {
     const checked = !!(co?.['doc_' + d]);
@@ -10867,14 +10898,8 @@ function openConcoursModal(id) {
     document.getElementById('co-fp-' + d).value    = co?.['file_' + d] || '';
     const uploadEl = document.getElementById('co-upload-' + d);
     if (uploadEl) uploadEl.style.display = checked ? 'flex' : 'none';
-    const nameEl = document.getElementById('co-file-' + d + '-name');
-    if (nameEl) {
-      if (co?.['file_' + d]) {
-        nameEl.textContent = co['file_' + d].split('/').pop();
-      } else {
-        nameEl.textContent = 'Joindre le PDF';
-      }
-    }
+    const dejaLa = co?.['file_' + d];
+    coLibelle(d, dejaLa ? dejaLa.split('/').pop() : 'Joindre le PDF', dejaLa ? 'joint' : '');
   });
   openModal('concours-modal');
 }
@@ -10885,44 +10910,99 @@ function toggleCoDocUpload(doc) {
   if (uploadEl) uploadEl.style.display = checked ? 'flex' : 'none';
   if (!checked) {
     document.getElementById('co-file-' + doc).value = '';
-    document.getElementById('co-file-' + doc + '-name').textContent = 'Joindre le PDF';
+    coLibelle(doc, 'Joindre le PDF', '');
     delete _coPendingFiles[doc];
+    _coCompression[doc] = null;   // une compression en cours pour ce document est abandonnée
+    coMajBouton();
   }
 }
 
-function coHandleFile(doc, file) {
+async function coHandleFile(doc, file) {
   if (!file) return;
   if (!file.name.toLowerCase().endsWith('.pdf')) { toast('Seuls les PDF sont acceptés','warning'); return; }
-  _coPendingFiles[doc] = file;
-  const nameEl = document.getElementById('co-file-' + doc + '-name');
-  if (nameEl) nameEl.textContent = file.name + ' (' + (file.size/1024/1024).toFixed(1) + ' Mo)';
+  const champ = document.getElementById('co-file-' + doc);
+  const btn   = document.getElementById('co-save-btn');
+  if (btn && btn.dataset.envoi === '1') {
+    // Un enregistrement est en cours : ce fichier ne partirait pas avec lui
+    if (champ) champ.value = '';
+    toast('Un envoi est en cours — attendez la fin, puis joignez ce fichier');
+    return;
+  }
+  const jeton = (_coCompression[doc] = { enCours: false });   // tout résultat plus ancien sera ignoré
+  if (file.size <= S33_CO_MAX_OCTETS) {
+    _coPendingFiles[doc] = file;
+    coLibelle(doc, file.name + ' (' + _coMo(file.size) + ')', 'joint');
+    coMajBouton();
+    return;
+  }
+
+  // Trop lourd pour le stockage : l'app le compresse elle-même, tout de suite
+  delete _coPendingFiles[doc];
+  jeton.enCours = true;
+  coMajBouton();
+  coLibelle(doc, 'Compression de ' + file.name + '…', 'travail');
+  const fenetre = document.getElementById('concours-modal');
+  // Autre fichier choisi, case décochée ou fenêtre fermée : la compression s'arrête
+  const actif = () => _coCompression[doc] === jeton && !!fenetre && fenetre.classList.contains('open');
+  try {
+    if (typeof window.s33CompresserPdfSous !== 'function') throw new Error('compression absente');
+    const r = await window.s33CompresserPdfSous(file, S33_CO_MAX_OCTETS, (i, n, etape) => {
+      if (!actif()) return false;
+      coLibelle(doc, etape === 3 ? 'Assemblage du PDF…'
+        : etape === 2 ? 'Finition… ' + i + ' sur ' + n
+        : 'Compression… page ' + i + ' sur ' + n, 'travail');
+    });
+    if (!actif()) return;
+    const leger = new File([r.blob], file.name.replace(/\.pdf$/i, '') + '-compresse.pdf', { type: 'application/pdf' });
+    _coPendingFiles[doc] = leger;
+    coLibelle(doc, file.name + ' — ' + _coMo(file.size) + ' → ' + _coMo(leger.size) + ' (compressé)', 'joint');
+    toast('PDF compressé : ' + _coMo(file.size) + ' → ' + _coMo(leger.size));
+  } catch (e) {
+    if (_coCompression[doc] !== jeton) return;       // remplacé entre-temps : rien à dire
+    delete _coPendingFiles[doc];
+    if (champ) champ.value = '';                     // le même fichier peut être choisi de nouveau
+    if (e && e.annule) { coLibelle(doc, 'Joindre le PDF', ''); return; }
+    console.error('Compression concours :', e);
+    const raison = (e && e.s33 && e.message) || 'Rechargez l\'app, puis réessayez.';
+    coLibelle(doc, 'Non joint (' + _coMo(file.size) + '). ' + raison, 'refus');
+    toast(CO_DOC_LABEL[doc] + ' : compression impossible, le fichier n\'est pas joint. ' + raison);
+  } finally {
+    if (_coCompression[doc] === jeton) { jeton.enCours = false; coMajBouton(); }
+  }
 }
 
+// Envoie le fichier en attente. Renvoie { chemin } ou { erreur } (court, à montrer).
 async function _uploadCoDoc(doc, concoursId) {
   const file = _coPendingFiles[doc];
-  if (!file) return null;
-  const sizeMb = file.size / 1024 / 1024;
-  if (sizeMb > 49) {
-    toast(`Fichier trop lourd (${sizeMb.toFixed(1)} Mo) — limite 49 Mo`, 'error');
-    return null;
+  if (!file) return { erreur: 'aucun fichier' };
+  // Dernier filet : un PDF trop lourd a déjà été compressé au moment du choix (coHandleFile)
+  if (file.size > S33_CO_MAX_OCTETS) {
+    return { erreur: 'trop lourd : ' + _coMo(file.size) + ', limite ' + _coMo(S33_CO_MAX_OCTETS) };
   }
   const safeName = file.name.replace(/[^a-zA-Z0-9._-]/g, '_');
   const path = `concours/${concoursId}/${doc}_${Date.now()}_${safeName}`;
-  const res = await fetch(`${SUPABASE_URL}/storage/v1/object/${S33_STORAGE_BUCKET}/${path}`, {
-    method: 'POST',
-    headers: {
-      'apikey': SUPABASE_KEY,
-      'Authorization': 'Bearer ' + (supabaseToken || SUPABASE_KEY),
-      'Content-Type': 'application/pdf',
-      'x-upsert': 'true'
-    },
-    body: file
-  });
-  if (res.ok) return path;
-  const errText = await res.text().catch(() => '');
-  console.error('Upload concours doc failed:', errText);
-  toast(`Erreur upload ${CO_DOC_LABEL[doc]} (${res.status})`, 'error');
-  return null;
+  try {
+    // Session arrivée à son terme pendant une longue compression : on la renouvelle avant d'envoyer
+    if (supabaseRefreshToken && _s33TokenExpireA && Date.now() > _s33TokenExpireA - 10000) await refreshSupabaseToken();
+    const res = await fetch(`${SUPABASE_URL}/storage/v1/object/${S33_STORAGE_BUCKET}/${path}`, {
+      method: 'POST',
+      headers: {
+        'apikey': SUPABASE_KEY,
+        'Authorization': 'Bearer ' + (supabaseToken || SUPABASE_KEY),
+        'Content-Type': 'application/pdf',
+        'x-upsert': 'true'
+      },
+      body: file
+    });
+    if (res.ok) return { chemin: path };
+    const errText = await res.text().catch(() => '');
+    console.error('Upload concours doc failed:', res.status, errText);
+    return { erreur: 'erreur ' + res.status };
+  } catch (e) {
+    // Connexion coupée : avant, « Enregistrement… » restait affiché pour toujours
+    console.error('Upload concours doc failed:', e);
+    return { erreur: 'connexion coupée' };
+  }
 }
 
 async function saveConcours() {
@@ -10930,71 +11010,110 @@ async function saveConcours() {
   if (!title) { _formError('co-title', 'L\'intitulé est obligatoire'); return; }
 
   const btn = document.getElementById('co-save-btn');
+  if (btn.dataset.envoi === '1') return;             // un enregistrement est déjà en cours
+  if (coCompressionEnCours()) { toast('Compression en cours — attendez la fin'); return; }
+  btn.dataset.envoi = '1';
   btn.disabled = true; btn.textContent = 'Enregistrement…';
 
-  const editId = document.getElementById('co-edit-id').value;
+  try {
+    const editId = document.getElementById('co-edit-id').value;
 
-  const obj = {
-    type:           document.getElementById('co-type').value,
-    status:         document.getElementById('co-status').value,
-    title,
-    maitre_ouvrage: document.getElementById('co-maitre').value.trim() || null,
-    ville:          document.getElementById('co-ville').value.trim() || null,
-    date_depot:     document.getElementById('co-date-depot').value || null,
-    date_resultat:  document.getElementById('co-date-resultat').value || null,
-    montant_estime: document.getElementById('co-montant').value !== '' ? parseFloat(document.getElementById('co-montant').value) : null,
-    classement:     document.getElementById('co-classement').value.trim() || null,
-    notes:          document.getElementById('co-notes').value.trim() || null,
-  };
-  CO_DOCS.forEach(d => {
-    obj['doc_' + d] = document.getElementById('co-doc-' + d).checked;
-    obj['file_' + d] = document.getElementById('co-fp-' + d).value || null;
-  });
+    const obj = {
+      type:           document.getElementById('co-type').value,
+      status:         document.getElementById('co-status').value,
+      title,
+      maitre_ouvrage: document.getElementById('co-maitre').value.trim() || null,
+      ville:          document.getElementById('co-ville').value.trim() || null,
+      date_depot:     document.getElementById('co-date-depot').value || null,
+      date_resultat:  document.getElementById('co-date-resultat').value || null,
+      montant_estime: document.getElementById('co-montant').value !== '' ? parseFloat(document.getElementById('co-montant').value) : null,
+      classement:     document.getElementById('co-classement').value.trim() || null,
+      notes:          document.getElementById('co-notes').value.trim() || null,
+    };
+    CO_DOCS.forEach(d => {
+      obj['doc_' + d] = document.getElementById('co-doc-' + d).checked;
+      obj['file_' + d] = document.getElementById('co-fp-' + d).value || null;
+    });
 
-  // Insert first (need ID for storage paths)
-  let finalId = editId ? parseInt(editId) : null;
-  if (!editId) {
-    const res = await sbInsert('concours', obj);
-    const ins = Array.isArray(res) ? res[0] : res;
-    if (ins?.id) {
+    // Insert first (need ID for storage paths)
+    let finalId = editId ? parseInt(editId) : null;
+    if (!editId) {
+      const res = await sbInsert('concours', obj);
+      const ins = Array.isArray(res) ? res[0] : res;
+      if (!ins?.id) {
+        // Rien d'enregistré : on ne l'annonce pas « Ajouté », la saisie reste à l'écran
+        toast('Concours non enregistré — vérifiez la connexion et réessayez');
+        return;
+      }
       finalId = ins.id;
       db.concours = [ins, ...(db.concours||[])];
+      // Si un fichier ne part pas, le prochain essai modifiera cette ligne au
+      // lieu d'en créer une deuxième.
+      _coCreeIci = finalId;
+      document.getElementById('co-edit-id').value = finalId;
     }
-  }
 
-  // Upload pending PDFs
-  if (finalId) {
+    // Upload pending PDFs
+    const rates = [];
     for (const doc of CO_DOCS) {
-      if (_coPendingFiles[doc]) {
-        const fp = await _uploadCoDoc(doc, finalId);
-        if (fp) obj['file_' + doc] = fp;
+      if (!_coPendingFiles[doc]) continue;
+      btn.textContent = 'Envoi : ' + CO_DOC_LABEL[doc] + '…';
+      const r = await _uploadCoDoc(doc, finalId);
+      if (r.chemin) {
+        obj['file_' + doc] = r.chemin;
+        delete _coPendingFiles[doc];
+        document.getElementById('co-fp-' + doc).value = r.chemin;   // retenu pour un nouvel essai
+      } else {
+        rates.push(CO_DOC_LABEL[doc] + ' (' + r.erreur + ')');
       }
     }
+    btn.textContent = 'Enregistrement…';
+
     // Update with file paths
+    let ecrit = true;
     if (editId) {
-      await sbUpdate('concours', finalId, obj);
-      db.concours = (db.concours||[]).map(c => c.id===finalId ? {...c,...obj} : c);
+      ecrit = await sbUpdate('concours', finalId, obj);
+      if (ecrit !== false) db.concours = (db.concours||[]).map(c => c.id===finalId ? {...c,...obj} : c);
     } else {
       // Patch file paths
       const fileUpdates = {};
       CO_DOCS.forEach(d => { if (obj['file_'+d]) fileUpdates['file_'+d] = obj['file_'+d]; });
       if (Object.keys(fileUpdates).length) {
-        await sbUpdate('concours', finalId, fileUpdates);
-        db.concours = (db.concours||[]).map(c => c.id===finalId ? {...c,...fileUpdates} : c);
+        ecrit = await sbUpdate('concours', finalId, fileUpdates);
+        if (ecrit !== false) db.concours = (db.concours||[]).map(c => c.id===finalId ? {...c,...fileUpdates} : c);
       }
     }
-  }
 
-  btn.disabled = false; btn.textContent = 'Enregistrer';
-  _coPendingFiles = {};
-  if (!editId) logActivity('add_concours', currentUser.name + ' a ajouté un concours : "' + obj.title + '"', 'concours', null, obj.title);
-  toast(editId ? 'Modifié ✓' : 'Ajouté ✓');
-  if (!editId && typeof s33SendPush === 'function') {
-    const coLabel = obj.type === 'concours' ? 'Concours' : 'Consultation';
-    s33SendPush({ roles: ['staff'] }, coLabel, obj.title + (obj.ville ? ' — ' + obj.ville : ''), 'concours', 'co_' + Date.now());
+    if (!editId) {
+      logActivity('add_concours', currentUser.name + ' a ajouté un concours : "' + obj.title + '"', 'concours', null, obj.title);
+      if (typeof s33SendPush === 'function') {
+        const coLabel = obj.type === 'concours' ? 'Concours' : 'Consultation';
+        s33SendPush({ roles: ['staff'] }, coLabel, obj.title + (obj.ville ? ' — ' + obj.ville : ''), 'concours', 'co_' + Date.now());
+      }
+    }
+    renderConcours();
+
+    // Un enregistrement raté ne s'annonce jamais « Ajouté » : on le dit, la
+    // fenêtre reste ouverte et les fichiers restent en attente pour réessayer.
+    if (ecrit === false) {
+      toast('Enregistrement non terminé — vérifiez la connexion, puis touchez « Enregistrer »');
+      return;
+    }
+    if (rates.length) {
+      toast('Concours enregistré, mais fichier non envoyé : ' + rates.join(', ') + '. Touchez « Enregistrer » pour réessayer.');
+      return;
+    }
+    _coPendingFiles = {};
+    toast(editId && String(_coCreeIci) !== String(editId) ? 'Modifié ✓' : 'Ajouté ✓');
+    closeModal('concours-modal');
+  } catch (e) {
+    console.error('saveConcours :', e);
+    toast('Enregistrement non abouti — vérifiez votre connexion et réessayez');
+  } finally {
+    btn.dataset.envoi = '';
+    btn.disabled = false; btn.textContent = 'Enregistrer';
+    coMajBouton();
   }
-  closeModal('concours-modal');
-  renderConcours();
 }
 
 function editConcours(id) { openConcoursModal(id); }
@@ -26224,6 +26343,248 @@ function s33JsArg(v) {
     const blob = doc.output('blob');
     if (!blob || blob.size >= file.size) return null;    // aucun gain : on garde l'original
     return { blob: blob, octets: blob.size };
+  };
+
+  /* ══════════════════════════════════════════════════════════════
+     COMPRESSION « SOUS UNE LIMITE » (Concours, 18/12/2026)
+     Une plaquette de plus de 49 Mo etait refusee : il fallait sortir
+     de l'app pour la compresser. Ici l'app vise la meilleure qualite
+     qui tient sous la limite, sans compresser plus que necessaire :
+       1. chaque page est dessinee, puis gardee a la meilleure qualite
+          qui tient dans sa part (ce qui reste, divise par les pages
+          qui restent) ; une page simple laisse sa part aux suivantes ;
+       2. la place laissee libre a la fin remonte les pages les plus
+          compressees, la plus abimee d'abord (leurs poids sont connus :
+          ils ont ete mesures a l'etape 1) ;
+       3. le PDF est assemble, chaque page a son format d'origine (un
+          A3 reste un A3). Le texte devient une image, comme pour
+          s33CompresserPdf.
+     onProgress(i, n, etape) : etape 1 = page i sur n, 2 = reprise i
+     sur n, 3 = assemblage ; renvoyer false arrete tout.
+     Renvoie { blob, octets, pages, detail }. Toute erreur porte un
+     message lisible (e.s33) ; e.annule apres un arret demande.
+     ══════════════════════════════════════════════════════════════ */
+  const S33_PDF_SOUS = {
+    echelle: 2.2,                          // dessin de depart (158 points par pouce)
+    plancher: 1.0,                         // on ne descend pas sous 72 points par pouce
+    pas: 0.8,                              // reduction d'un palier
+    qualites: [0.85, 0.75, 0.65, 0.55],    // JPEG, de la meilleure a la plus legere
+    qualiteMin: 0.5,                       // au plancher
+    pixelsMax: 24e6,                       // surface maximale d'un dessin (grands formats, A0)
+    marge: 0.96,                           // part de la limite visee
+    pagesMax: 300                          // au-dela, on refuse proprement (dossier scanne tres long)
+  };
+  function _pdfErreur(message, annule) {
+    const e = new Error(message);
+    e.s33 = true;
+    if (annule) e.annule = true;
+    return e;
+  }
+  window.s33CompresserPdfSous = async function(file, octetsMax, onProgress) {
+    const R = S33_PDF_SOUS;
+    const mo = o => (o / 1048576).toFixed(1).replace('.', ',') + ' Mo';
+    const continuer = (i, n, etape) => {
+      if (typeof onProgress === 'function' && onProgress(i, n, etape) === false) throw _pdfErreur('Compression annulée.', true);
+    };
+    try { await _pdfOutils(); }
+    catch(_) { throw _pdfErreur('L\'outil de compression n\'a pas pu être chargé : vérifiez la connexion.'); }
+
+    let buf;
+    try { buf = await file.arrayBuffer(); }
+    catch(e) {
+      console.error('s33CompresserPdfSous — lecture du fichier :', e);
+      throw _pdfErreur('Cet appareil n\'arrive pas à lire ce fichier (mémoire). Essayez sur l\'ordinateur.');
+    }
+    let pdf;
+    try { pdf = await window.pdfjsLib.getDocument({ data: new Uint8Array(buf) }).promise; }
+    catch(e) {
+      console.error('s33CompresserPdfSous — ouverture du PDF :', e);
+      throw _pdfErreur(e && e.name === 'PasswordException'
+        ? 'Ce PDF est protégé par un mot de passe.'
+        : 'Ce fichier n\'est pas un PDF lisible.');
+    }
+    buf = null;
+
+    const n = pdf.numPages;
+    const cible = Math.floor(octetsMax * R.marge);
+    const vider = c => { try { c.width = 0; c.height = 0; } catch(_) {} };
+    const illisible = i => _pdfErreur('La page ' + i + ' ne peut pas être dessinée sur cet appareil. Essayez sur l\'ordinateur.');
+    // Le dessin d'une page a l'echelle demandee (null si le navigateur n'y arrive pas)
+    const dessiner = async function(page, ech) {
+      const vp = page.getViewport({ scale: ech });
+      const c = document.createElement('canvas');
+      c.width = Math.max(1, Math.round(vp.width));
+      c.height = Math.max(1, Math.round(vp.height));
+      const cx = c.getContext('2d');
+      let ok = false;
+      if (cx) {
+        cx.fillStyle = '#ffffff'; cx.fillRect(0, 0, c.width, c.height);   // pas de fond noir
+        try { ok = cx.getImageData(0, 0, 1, 1).data[3] === 255; } catch(_) { ok = false; }
+        if (ok) {
+          try { await page.render({ canvasContext: cx, viewport: vp }).promise; }
+          catch(e) { console.warn('s33CompresserPdfSous — dessin :', e); ok = false; }
+        }
+      }
+      if (ok) return c;
+      vider(c);
+      return null;
+    };
+    // Le meme dessin en plus petit, toujours a partir du dessin d'origine
+    const reduire = function(cv, facteur) {
+      const c = document.createElement('canvas');
+      c.width = Math.max(1, Math.round(cv.width * facteur));
+      c.height = Math.max(1, Math.round(cv.height * facteur));
+      const cx = c.getContext('2d');
+      cx.imageSmoothingEnabled = true; cx.imageSmoothingQuality = 'high';
+      cx.drawImage(cv, 0, 0, c.width, c.height);
+      return c;
+    };
+    // Une image JPEG du dessin (null si le navigateur n'y arrive pas)
+    const enJpeg = (c, q) => new Promise(function(resolve) {
+      try { c.toBlob(function(b) { resolve(b && b.type === 'image/jpeg' && b.size > 100 ? b : null); }, 'image/jpeg', q); }
+      catch(_) { resolve(null); }
+    });
+    // Du meilleur (0) au plus compresse : le palier compte d'abord, puis la qualite
+    const rang = m => m.palier * 10 + (R.qualites.indexOf(m.q) < 0 ? 9 : R.qualites.indexOf(m.q));
+
+    // pages[k] : { lp, hp, ech, blob, essais: [{ palier, f, q, o }], choix } — essais[choix] est celui garde
+    const pages = [];
+    let doc = null, ecrit = 0;
+    try {
+      if (n > R.pagesMax) {
+        throw _pdfErreur('Ce PDF fait ' + n + ' pages. Au-delà de ' + R.pagesMax + ', la compression dans l\'app n\'est pas possible.');
+      }
+
+      // ── 1. Chaque page, a la meilleure qualite qui tient dans sa part ──
+      for (let i = 1; i <= n; i++) {
+        continuer(i, n, 1);
+        const page = await pdf.getPage(i);
+        const base = page.getViewport({ scale: 1 });
+        const lp = base.width, hp = base.height;        // taille de la page d'origine, en points
+        const budget = Math.max(20000, (cible - ecrit) / (n - i + 1));
+
+        // Un grand format (A0) est plafonne ; si le navigateur refuse la
+        // surface, on reessaie plus petit.
+        let ech = R.echelle;
+        if (lp * hp * ech * ech > R.pixelsMax) ech = Math.sqrt(R.pixelsMax / (lp * hp));
+        let cv = null;
+        for (let essai = 0; essai < 6 && !cv; essai++) {
+          cv = await dessiner(page, ech);
+          if (!cv) ech *= 0.7;
+        }
+        if (!cv) throw illisible(i);
+
+        // Au premier palier, de la meilleure qualite a la plus legere (le
+        // plus souvent, la premiere tient). Aux paliers suivants, en
+        // remontant depuis la plus legere : si elle ne tient pas, inutile
+        // d'essayer les autres, on reduit encore.
+        const essais = [];                               // tout ce qui a ete mesure pour cette page
+        const mesurer = async function(c, pal, f, q) {
+          const b = await enJpeg(c, q);
+          if (!b) throw illisible(i);
+          const e = { palier: pal, f: f, q: q, o: b.size };
+          essais.push(e);
+          return { blob: b, essai: e };
+        };
+        let garde = null, courant = cv, facteur = 1, palier = 0;
+        for (;;) {
+          const ordre = palier === 0 ? R.qualites : R.qualites.slice().reverse();
+          for (const q of ordre) {
+            const m = await mesurer(courant, palier, facteur, q);
+            if (m.blob.size <= budget) { garde = m; if (palier === 0) break; }
+            else if (palier > 0) break;
+          }
+          if (garde) break;
+          const suivant = facteur * R.pas;
+          if (ech * suivant < R.plancher) {
+            // Plancher atteint : la version la plus legere ; le controle final tranchera
+            garde = await mesurer(courant, palier, facteur, R.qualiteMin);
+            break;
+          }
+          const petit = reduire(cv, suivant);
+          if (courant !== cv) vider(courant);
+          courant = petit; facteur = suivant; palier++;
+          continuer(i, n, 1);
+        }
+        if (courant !== cv) vider(courant);
+        vider(cv);                                       // liberer la memoire page par page
+        try { page.cleanup(); } catch(_) {}
+        essais.sort(function(x, y) { return rang(x) - rang(y); });   // du meilleur au plus compresse
+        pages.push({ lp: lp, hp: hp, ech: ech, blob: garde.blob, essais: essais, choix: essais.indexOf(garde.essai) });
+        ecrit += garde.blob.size;
+      }
+
+      // ── 2. La place restante remonte les pages les plus compressees ──
+      // Chaque page peut passer a un essai mieux classe, dont le poids est
+      // connu. On remonte toujours la plus abimee d'abord.
+      const choix = pages.map(p => p.choix);
+      const fige = pages.map(() => false);
+      let reste = cible - ecrit;
+      for (;;) {
+        let pire = -1;
+        for (let k = 0; k < n; k++) {
+          if (fige[k] || choix[k] === 0) continue;
+          if (pire < 0 || rang(pages[k].essais[choix[k]]) > rang(pages[pire].essais[choix[pire]])) pire = k;
+        }
+        if (pire < 0) break;
+        const e = pages[pire].essais;
+        const cout = e[choix[pire] - 1].o - e[choix[pire]].o;
+        if (cout <= reste) { choix[pire]--; reste -= cout; }
+        else fige[pire] = true;
+      }
+      const reprises = [];
+      for (let k = 0; k < n; k++) if (choix[k] !== pages[k].choix) reprises.push(k);
+      for (let r = 0; r < reprises.length; r++) {
+        continuer(r + 1, reprises.length, 2);
+        const k = reprises[r], p = pages[k], voulu = p.essais[choix[k]];
+        const page = await pdf.getPage(k + 1);
+        const cv = await dessiner(page, p.ech);
+        if (cv) {
+          const c2 = voulu.palier > 0 ? reduire(cv, voulu.f) : cv;
+          const b = await enJpeg(c2, voulu.q);
+          // Garde seulement si le total tient toujours (le poids mesure a l'etape 1 fait foi)
+          if (b && ecrit - p.blob.size + b.size <= cible) {
+            ecrit += b.size - p.blob.size;
+            p.blob = b;
+            p.choix = choix[k];
+          }
+          if (c2 !== cv) vider(c2);
+          vider(cv);
+        }
+        try { page.cleanup(); } catch(_) {}
+      }
+
+      // ── 3. Assemblage, chaque page a son format d'origine ──
+      continuer(n, n, 3);
+      for (let k = 0; k < n; k++) {
+        const p = pages[k];
+        const octets = new Uint8Array(await p.blob.arrayBuffer());
+        p.blob = null;                                   // rendre la memoire au fur et a mesure
+        if (!doc) doc = new window.jspdf.jsPDF({ orientation: p.lp > p.hp ? 'landscape' : 'portrait', unit: 'pt', format: [p.lp, p.hp] });
+        else doc.addPage([p.lp, p.hp], p.lp > p.hp ? 'landscape' : 'portrait');
+        doc.addImage(octets, 'JPEG', 0, 0, p.lp, p.hp, 'p' + (k + 1), 'FAST');
+      }
+    } catch(e) {
+      if (e && e.s33) throw e;
+      console.error('s33CompresserPdfSous :', e);
+      throw _pdfErreur('Cet appareil n\'y arrive pas (mémoire). Essayez sur l\'ordinateur.');
+    } finally {
+      try { pdf.destroy(); } catch(_) {}
+    }
+    if (!doc) throw _pdfErreur('Ce PDF ne contient aucune page.');
+    let blob;
+    try { blob = doc.output('blob'); }
+    catch(e) {
+      console.error('s33CompresserPdfSous — écriture :', e);
+      throw _pdfErreur('Cet appareil n\'y arrive pas (mémoire). Essayez sur l\'ordinateur.');
+    }
+    if (!blob || blob.size > octetsMax) {
+      throw _pdfErreur('Même au plus léger, ce PDF fait encore ' + mo(blob ? blob.size : ecrit) + ' (limite ' + mo(octetsMax) + ').');
+    }
+    return {
+      blob: blob, octets: blob.size, pages: n,
+      detail: pages.map(function(p) { const d = p.essais[p.choix]; return { palier: d.palier, q: d.q, o: d.o }; })
+    };
   };
 
   // Fenetre de choix. Renvoie le File a envoyer, ou null si annule.

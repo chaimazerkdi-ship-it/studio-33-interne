@@ -206,6 +206,21 @@ ligne), sans framework ni étape de compilation.
   liste de congés écarte ce statut). `s33AbsencesHTML()`,
   `s33AbsenceNoter()`, `s33AbsenceSupprimer(id)` ; jours comptés du lundi au
   samedi (`s33AbsJours`). Aucune colonne en base.
+- **Concours — fichiers** (18/12/2026, demande de Chaima : il fallait sortir
+  de l'app pour compresser une plaquette) : le stockage refuse plus de 50 Mo
+  par fichier (seau `admin-docs`). Un PDF de plus de 49 Mo
+  (`S33_CO_MAX_OCTETS`) est compressé par l'app au moment où on le joint
+  (`coHandleFile` → `s33CompresserPdfSous(file, octetsMax, onProgress)`) :
+  chaque page est redessinée en JPEG à la meilleure qualité qui tient sous la
+  limite (une part par page, puis la place restante remonte les pages les
+  plus compressées), au format de la page d'origine ; le texte devient une
+  image ; 300 pages au plus. « Enregistrer » attend la fin ; une case
+  décochée, un autre fichier choisi ou la fenêtre fermée arrêtent la
+  compression. Un fichier pas parti ou une écriture refusée ne s'annonce pas
+  « Ajouté » : la fenêtre reste ouverte, le fichier reste en attente, et le
+  2e essai modifie le concours déjà créé (`co-edit-id`) au lieu d'en créer un
+  autre. `s33CompresserPdf` (documents de projet, deux réglages au choix) ne
+  change pas.
 - **Modèles de projet par défaut** : seule l'admin les crée
   (`seedDefaultsIfEmpty`) ; un compte qui ne voit pas les modèles faisait six
   créations refusées à chaque ouverture.

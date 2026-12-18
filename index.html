@@ -26409,6 +26409,7 @@ function s33JsArg(v) {
     const cible = Math.floor(octetsMax * R.marge);
     const vider = c => { try { c.width = 0; c.height = 0; } catch(_) {} };
     const illisible = i => _pdfErreur('La page ' + i + ' ne peut pas être dessinée sur cet appareil. Essayez sur l\'ordinateur.');
+    const tropLourd = o => _pdfErreur('Ce PDF reste trop lourd, même compressé' + (o ? ' : ' + mo(o) : '') + ' (limite ' + mo(octetsMax) + '). Allégez-le avant de le joindre.');
     // Le dessin d'une page a l'echelle demandee (null si le navigateur n'y arrive pas)
     const dessiner = async function(page, ech) {
       const vp = page.getViewport({ scale: ech });
@@ -26480,6 +26481,7 @@ function s33JsArg(v) {
         // d'essayer les autres, on reduit encore.
         const essais = [];                               // tout ce qui a ete mesure pour cette page
         const mesurer = async function(c, pal, f, q) {
+          continuer(i, n, 1);                            // un arret demande est entendu avant chaque image
           const b = await enJpeg(c, q);
           if (!b) throw illisible(i);
           const e = { palier: pal, f: f, q: q, o: b.size };
@@ -26504,7 +26506,6 @@ function s33JsArg(v) {
           const petit = reduire(cv, suivant);
           if (courant !== cv) vider(courant);
           courant = petit; facteur = suivant; palier++;
-          continuer(i, n, 1);
         }
         if (courant !== cv) vider(courant);
         vider(cv);                                       // liberer la memoire page par page
@@ -26512,6 +26513,8 @@ function s33JsArg(v) {
         essais.sort(function(x, y) { return rang(x) - rang(y); });   // du meilleur au plus compresse
         pages.push({ lp: lp, hp: hp, ech: ech, blob: garde.blob, essais: essais, choix: essais.indexOf(garde.essai) });
         ecrit += garde.blob.size;
+        // Deja au-dessus de la limite : inutile de dessiner les pages qui restent
+        if (ecrit > octetsMax) throw tropLourd(0);
       }
 
       // ── 2. La place restante remonte les pages les plus compressees ──
@@ -26578,9 +26581,7 @@ function s33JsArg(v) {
       console.error('s33CompresserPdfSous — écriture :', e);
       throw _pdfErreur('Cet appareil n\'y arrive pas (mémoire). Essayez sur l\'ordinateur.');
     }
-    if (!blob || blob.size > octetsMax) {
-      throw _pdfErreur('Même au plus léger, ce PDF fait encore ' + mo(blob ? blob.size : ecrit) + ' (limite ' + mo(octetsMax) + ').');
-    }
+    if (!blob || blob.size > octetsMax) throw tropLourd(blob ? blob.size : ecrit);
     return {
       blob: blob, octets: blob.size, pages: n,
       detail: pages.map(function(p) { const d = p.essais[p.choix]; return { palier: d.palier, q: d.q, o: d.o }; })

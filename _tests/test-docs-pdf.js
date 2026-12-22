@@ -140,6 +140,31 @@ const SC = {
     propre('membre', o);
     await o.ctx.close();
   },
+  // ── Le cas signale : un dossier cree a la main, un nom de fichier avec accents ──
+  async nomAccentue(b) {
+    const media = [{ id: 950, name: 'Version courte', project_id: 202, is_project_doc: true, folder: 'Plaquette CRI', doc_type: 'doc_admin', added_at: '22/12/2026', added_by: 'Chaima Zerkdi', size: '1.2 MB', data: null, is_pdf: true, mime: 'application/pdf', file_path: 'proj/202/Plaquette_CRI/courte.pdf' }];
+    const o = await page0(b, TEL, 'admin', media), { page, m } = o;
+    await versDossier(page, 202, 'Plaquette CRI');
+    const tampon = fs.readFileSync(PDF + '/quatre.pdf');
+    const noms = ['Plaquette complète.pdf', "Titre d'occupation — façade (n°2).pdf"];
+    for (const nom of noms) {
+      await ajouter(page);
+      // En tampon : sans langue reglee sur la machine, Playwright n'ouvre pas un chemin accentue
+      // (le fichier n'est pas choisi du tout, et l'app n'y est pour rien).
+      await page.setInputFiles('#s33-file-input', { name: nom, mimeType: 'application/pdf', buffer: tampon });
+      await page.waitForFunction(() => !document.getElementById('s33-upload-save').disabled, null, { timeout: 5000 }).catch(() => {});
+      const e = await etat(page);
+      v(nom + ' : prêt tout de suite, nom proposé sans l’extension', e.actif && e.choix === 0 && e.nom === nom.replace(/\.pdf$/, '') && e.pret && e.pret.nom === nom && e.pret.octets === tampon.length, e);
+      await enregistrer(page);
+    }
+    const en = await envois(page, 2);
+    v('noms accentués : deux dépôts identiques au fichier choisi', en.length === 2 && en.every(x => x.sha256 === empreinte('quatre.pdf') && x.taille === tampon.length), en);
+    v('noms accentués : chemins du stockage sans caractère spécial', en.every(x => /^proj\/202\/Plaquette_CRI\/\d+_[A-Za-z0-9_-]+\.pdf$/.test(x.chemin)), en.map(x => x.chemin));
+    v('noms accentués : lignes « media » avec le vrai nom, dans le dossier', m.data.media.length === 3 && m.data.media[1].name === 'Plaquette complète' && m.data.media[2].name === "Titre d'occupation — façade (n°2)" && m.data.media.slice(1).every(d => d.folder === 'Plaquette CRI' && d.is_pdf && d.file_path), m.data.media.map(d => d.name + ' / ' + d.folder));
+    v('noms accentués : les trois documents sont dans le dossier', (await page.evaluate(() => Array.from(document.querySelectorAll('#s33-folder-view-modal .s33-doc-name')).map(x => x.textContent))).join(' | ') === "Version courte | Plaquette complète | Titre d'occupation — façade (n°2)", await page.evaluate(() => Array.from(document.querySelectorAll('#s33-folder-view-modal .s33-doc-name')).map(x => x.textContent)));
+    propre('noms accentués', o);
+    await o.ctx.close();
+  },
   async trente(b) {
     const o = await page0(b, ORDI);
     await telQuel('PDF de 28 Mo', o, 'trente.pdf');

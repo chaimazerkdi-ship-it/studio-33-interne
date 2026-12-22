@@ -16,3 +16,7 @@ node _tests/test-concours.js    # Concours : compression d'un PDF de plus de 49 
 - Les bibliothèques (pdf.js, jsPDF), les PDF d'essai et les captures vont dans
   un dossier temporaire (`S33_TESTS_CACHE`, par défaut `<tmp>/s33-tests`).
 - Un scénario seul : `node _tests/test-docs-pdf.js quatre`.
+- Un nom de fichier avec accent se passe en tampon
+  (`setInputFiles({ name, mimeType, buffer })`) : sans langue réglée sur la
+  machine, Playwright n'ouvre pas un chemin accentué et le fichier n'est pas
+  choisi du tout.

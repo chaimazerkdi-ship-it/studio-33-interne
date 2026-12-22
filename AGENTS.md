@@ -12,6 +12,8 @@ ligne), sans framework ni étape de compilation.
 - `brief.html` — page autonome
 - `supabase/functions/` — fonctions serveur Supabase (Deno)
 - `supabase/migrations/` — changements de base de données
+- `_tests/` — tests de l'app (Playwright, serveur simulé, données inventées) ;
+  le dossier commence par `_` : il n'est pas publié sur le site
 
 ## Mise en ligne
 - GitHub Pages publie la branche `main` sur **https://client.studio33.ma**
@@ -219,8 +221,20 @@ ligne), sans framework ni étape de compilation.
   compression. Un fichier pas parti ou une écriture refusée ne s'annonce pas
   « Ajouté » : la fenêtre reste ouverte, le fichier reste en attente, et le
   2e essai modifie le concours déjà créé (`co-edit-id`) au lieu d'en créer un
-  autre. `s33CompresserPdf` (documents de projet, deux réglages au choix) ne
-  change pas.
+  autre.
+- **Une seule limite de poids** : `S33_STOCKAGE_MAX_OCTETS` (49 Mo, sous les
+  50 Mo du stockage), pour les Concours, les documents d'un projet et les
+  vidéos. Jusqu'à cette limite un fichier part tel quel ; au-delà, un PDF est
+  compressé par l'app, une vidéo est refusée avec ce motif.
+- **Documents d'un projet — PDF** (22/12/2026) : un PDF s'ajoute tel quel, tout
+  de suite, sans fenêtre ni question (`s33HandleUploadFile`, `s33HandleBatch` →
+  `s33PdfPourEnvoi`), et part au stockage sans passer par du base64
+  (`window._s33UploadBlob`). Au-delà de la limite : compression seule, la zone
+  montre « Compression… page i sur n ». Il n'y a plus de fenêtre « PDF
+  volumineux » ni de `s33CompresserPdf` : cette fenêtre s'ouvrait **derrière**
+  « Ajouter un fichier » (z-index 9999 sous 10000) et l'envoi l'attendait pour
+  toujours — du 25/10 au 22/12/2026, aucun PDF de plus de 4 Mo n'a pu être
+  ajouté à un projet, sans aucun message.
 - **Modèles de projet par défaut** : seule l'admin les crée
   (`seedDefaultsIfEmpty`) ; un compte qui ne voit pas les modèles faisait six
   créations refusées à chaque ouverture.
@@ -418,6 +432,13 @@ Chaque fonction vérifie qui l'appelle :
     `onclick="s33OpenFolder(' + p.id + ',' + s33JsArg(f.name) + ')"`.
   - Les aides locales des pages publiques (`esc`, `escT`) protègent aussi les
     guillemets : elles servent dans des attributs.
+- **Fenêtres superposées** : une fenêtre qui s'ouvre par-dessus une autre doit
+  être **devant**, et cela se vérifie à l'écran (capture ou
+  `document.elementFromPoint`), pas seulement dans la page. Les fenêtres de
+  projet (`.s33-modal-backdrop`) sont à `z-index: 10000` ; la visionneuse
+  d'image (`#lightbox`) à 10050 ; le message du bas (`.toast`) à 100000. Une
+  fenêtre à 9999 ouverte depuis un dossier de projet est invisible (c'est ce
+  qui a caché « PDF volumineux », et la visionneuse d'image jusqu'au 22/12/2026).
 - **Aucun emoji dans l'interface** : icônes Material Symbols uniquement.
 - Interface en **français** ; montants en **MAD**.
 - Pas de dépendance externe ajoutée, pas d'outil de compilation.
@@ -425,6 +446,13 @@ Chaque fonction vérifie qui l'appelle :
   sont préparés, jamais envoyés automatiquement.
 
 ## Vérifications avant publication
-- Syntaxe de chaque bloc `<script>` de `index.html` et de `sw.js`.
+- Syntaxe de chaque bloc `<script>` de `index.html` et de `sw.js` :
+  `node _tests/syntaxe.js`.
+- Tests rangés dans `_tests/` (rien n'est envoyé au vrai serveur) :
+  `node _tests/smoke.js` (chaque page s'ouvre sans erreur, admin / membre /
+  accès limité), `node _tests/faire-pdf.js` puis `node _tests/test-docs-pdf.js`
+  et `node _tests/test-concours.js`. Un nouveau test s'ajoute là, pas dans un
+  dossier temporaire : ceux d'avant le 22/12/2026 ont été perdus avec la
+  machine de la session.
 - Après la mise en ligne : l'action GitHub Pages est verte, et le fichier
   servi sur `client.studio33.ma` contient le nouveau `S33_BUILD`.

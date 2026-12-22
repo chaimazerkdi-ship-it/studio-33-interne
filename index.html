@@ -1095,7 +1095,9 @@
     padding: 12px 20px;
     font-size: 12px;
     color: var(--text);
-    z-index: 9999;
+    /* au-dessus de toutes les fenetres : a 9999, un message passait derriere
+       les fenetres de projet (10000) et se lisait mal */
+    z-index: 100000;
     border-radius: var(--radius);
     transform: translateY(20px);
     opacity: 0;
@@ -1338,7 +1340,9 @@
   #lightbox {
     position: fixed; inset: 0;
     background: rgba(0,0,0,.92);
-    z-index: 900;
+    /* devant toutes les fenetres : a 900, une image ouverte depuis un dossier
+       de projet (fenetre a 10000) restait cachee derriere lui */
+    z-index: 10050;
     display: none; align-items: center; justify-content: center;
     flex-direction: column;
     backdrop-filter: blur(8px);
@@ -2092,7 +2096,7 @@
     #profile-panel { width: 100vw !important; }
 
     /* Lightbox au-dessus de la barre de navigation, bouton fermer plus grand */
-    #lightbox { z-index: 1601; }
+    #lightbox { z-index: 10050; }
     #lightbox-close {
       top: max(16px, env(safe-area-inset-top));
       right: 16px;
@@ -3431,7 +3435,7 @@
 // ═══ VERSION DE L'APP + DÉTECTION DE MISE À JOUR ═══
 // Le numéro de version est visible sur l'écran de connexion ; quand une
 // nouvelle version est publiée, une barre « Recharger » apparaît.
-const S33_BUILD = '2026-12-18.1 — Concours compression automatique des PDF';
+const S33_BUILD = '2026-12-22.1 — Documents de projet PDF ajoutes directement';
 (function() {
   const tag = document.getElementById('s33-build-tag');
   if (tag) tag.textContent = 'Version ' + S33_BUILD;
@@ -6171,6 +6175,10 @@ const SUPABASE_URL = 'https://yjxcqptgugatrxeyzrdc.supabase.co';
 const SUPABASE_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InlqeGNxcHRndWdhdHJ4ZXl6cmRjIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzQ3MzEzNjksImV4cCI6MjA5MDMwNzM2OX0.Oijn7Q7g_IYy-ciUwcK5B88CBuJN48XTSAHo2dUqLhM';
 // Supabase Storage bucket — shared for all file uploads (admin-docs already exists)
 const S33_STORAGE_BUCKET = 'admin-docs';
+// Le stockage refuse plus de 50 Mo par fichier. Une seule limite pour toute
+// l'app : jusqu'a 49 Mo, un fichier part tel quel ; au-dela, un PDF est
+// compresse par l'app (s33CompresserPdfSous), sans rien demander.
+const S33_STOCKAGE_MAX_OCTETS = 49 * 1024 * 1024;
 
 // JWT token returned by Supabase Auth — null means anon key is used
 let supabaseToken = null;
@@ -10734,7 +10742,7 @@ let _coPendingFiles = {}; // { dossier: File, plaquette: File, a3: File, a0: Fil
 // Limite du stockage : 50 Mo par fichier (seau admin-docs). Au-delà de 49 Mo,
 // l'app compresse elle-même le PDF au moment où on le joint (demande de
 // Chaima, 18/12/2026 : il fallait sortir de l'app pour compresser la plaquette).
-const S33_CO_MAX_OCTETS = 49 * 1024 * 1024;
+const S33_CO_MAX_OCTETS = S33_STOCKAGE_MAX_OCTETS;
 let _coCompression = {};  // { doc: { enCours } } — la compression en cours de chaque document
 let _coCreeIci = null;    // identifiant du concours créé dans cette fenêtre (un fichier pas parti se réessaie)
 const _coMo = o => (o / 1024 / 1024).toFixed(1).replace('.', ',') + ' Mo';
@@ -26218,6 +26226,8 @@ function s33JsArg(v) {
     window._s33UploadProjId = projId;
     window._s33UploadFolder = folderName;
     window._s33UploadData = null;
+    window._s33UploadBlob = null;      // un PDF : le fichier lui-meme (jamais de base64)
+    window._s33UploadJeton = null;     // le dernier fichier choisi ; un choix plus ancien est ignore
     window._s33UploadMime = null;
     window._s33UploadSize = null;
     window._s33UploadFileName = '';
@@ -26267,28 +26277,23 @@ function s33JsArg(v) {
     });
   };
 
-  // Taille max en octets avant compression automatique (7 Mo brut ≈ 9.3 Mo base64 ≈ limite sûre Supabase)
-  const S33_MAX_IMG_BYTES = 7 * 1024 * 1024;
-  // Taille max pour les PDFs (pas compressibles côté client)
-  const S33_MAX_PDF_BYTES = 9 * 1024 * 1024;
-  const S33_MAX_VIDEO_BYTES = 100 * 1024 * 1024; // 100 Mo par vidéo de chantier
+  // Une video ne se compresse pas dans l'app : au-dela de la limite du
+  // stockage, on le dit. (L'app annoncait 100 Mo ; le stockage refusait a
+  // 50 Mo, et le message parlait de connexion.)
+  const S33_MAX_VIDEO_BYTES = S33_STOCKAGE_MAX_OCTETS;
   const S33_VIDEO_TYPES = ['video/mp4', 'video/quicktime', 'video/webm', 'video/x-m4v'];
 
   /* ══════════════════════════════════════════════════════════════
-     COMPRESSION DES PDF TROP LOURDS, DANS L'APP
-     Avant, un PDF de plus de 9 Mo etait refuse avec un message qui
-     renvoyait vers ilovepdf.com — il fallait sortir de l'app, passer
-     par un site, revenir. Desormais on le compresse sur place.
-     Methode : chaque page est redessinee puis reinseree en JPEG, a la
-     taille exacte de la page d'origine. C'est ce que font les outils
-     en ligne en mode fort ; le texte devient une image, on le dit.
+     PDF DANS LES DOCUMENTS D'UN PROJET
+     Un PDF part tel quel, sans rien demander, tant qu'il tient dans le
+     stockage (S33_STOCKAGE_MAX_OCTETS). Au-dela, l'app le compresse
+     elle-meme (s33CompresserPdfSous, plus bas).
+     Historique : une fenetre « PDF volumineux » proposait de l'alleger
+     au-dela de 4 Mo. Elle s'ouvrait DERRIERE « Ajouter un fichier »
+     (z-index 9999 sous 10000) : invisible, et l'envoi l'attendait pour
+     toujours. Du 25/10 au 22/12/2026, aucun PDF de plus de 4 Mo n'a pu
+     etre ajoute a un projet. Elle est supprimee.
      ══════════════════════════════════════════════════════════════ */
-  const S33_PDF_OFFRE_BYTES = 4 * 1024 * 1024;   // au-dela, on propose
-  const S33_PDF_MAX_PAGES   = 80;                // au-dela, on refuse proprement
-  const S33_PDF_PRESETS = {
-    ecran: { libelle: 'Lecture écran', echelle: 1.5, qualite: 0.68, pour: 'scans, courriers, dossiers' },
-    plan:  { libelle: 'Plan détaillé', echelle: 2.2, qualite: 0.85, pour: 'plans, traits fins au zoom' }
-  };
 
   async function _pdfOutils() {
     if (!window.pdfjsLib) {
@@ -26303,50 +26308,9 @@ function s33JsArg(v) {
     if (!window.pdfjsLib || !window.jspdf) throw new Error('outils PDF indisponibles');
   }
 
-  // Renvoie { blob, octets } — ou null si le resultat n'est pas plus leger
-  // que l'original : on ne rend jamais un fichier pire qu'il n'etait.
-  window.s33CompresserPdf = async function(file, presetNom, onProgress) {
-    const preset = S33_PDF_PRESETS[presetNom] || S33_PDF_PRESETS.ecran;
-    await _pdfOutils();
-    const buf = await file.arrayBuffer();
-    const pdf = await window.pdfjsLib.getDocument({ data: new Uint8Array(buf) }).promise;
-    if (pdf.numPages > S33_PDF_MAX_PAGES) {
-      throw new Error('Ce PDF fait ' + pdf.numPages + ' pages. Au-delà de ' + S33_PDF_MAX_PAGES + ', la compression sur téléphone n\'est pas possible.');
-    }
-    let doc = null;
-    for (let i = 1; i <= pdf.numPages; i++) {
-      if (typeof onProgress === 'function') onProgress(i, pdf.numPages);
-      const page = await pdf.getPage(i);
-      const vp = page.getViewport({ scale: preset.echelle });
-      const cv = document.createElement('canvas');
-      cv.width = Math.max(1, Math.round(vp.width));
-      cv.height = Math.max(1, Math.round(vp.height));
-      const cx = cv.getContext('2d');
-      cx.fillStyle = '#ffffff'; cx.fillRect(0, 0, cv.width, cv.height);   // pas de fond noir
-      await page.render({ canvasContext: cx, viewport: vp }).promise;
-      const img = cv.toDataURL('image/jpeg', preset.qualite);
-      // Taille de la page d'origine, en points (72 ppp) : le PDF garde son format
-      const base = page.getViewport({ scale: 1 });
-      const lp = base.width, hp = base.height;
-      if (!doc) {
-        doc = new window.jspdf.jsPDF({ orientation: lp > hp ? 'landscape' : 'portrait', unit: 'pt', format: [lp, hp] });
-      } else {
-        doc.addPage([lp, hp], lp > hp ? 'landscape' : 'portrait');
-      }
-      doc.addImage(img, 'JPEG', 0, 0, lp, hp, undefined, 'FAST');
-      // Liberer la memoire page par page (telephones)
-      cv.width = 0; cv.height = 0;
-      try { page.cleanup(); } catch(_) {}
-    }
-    try { pdf.destroy(); } catch(_) {}
-    if (!doc) return null;
-    const blob = doc.output('blob');
-    if (!blob || blob.size >= file.size) return null;    // aucun gain : on garde l'original
-    return { blob: blob, octets: blob.size };
-  };
-
   /* ══════════════════════════════════════════════════════════════
-     COMPRESSION « SOUS UNE LIMITE » (Concours, 18/12/2026)
+     COMPRESSION « SOUS UNE LIMITE » (Concours, 18/12/2026 ; documents
+     d'un projet, 22/12/2026)
      Une plaquette de plus de 49 Mo etait refusee : il fallait sortir
      de l'app pour la compresser. Ici l'app vise la meilleure qualite
      qui tient sous la limite, sans compresser plus que necessaire :
@@ -26357,8 +26321,7 @@ function s33JsArg(v) {
           compressees, la plus abimee d'abord (leurs poids sont connus :
           ils ont ete mesures a l'etape 1) ;
        3. le PDF est assemble, chaque page a son format d'origine (un
-          A3 reste un A3). Le texte devient une image, comme pour
-          s33CompresserPdf.
+          A3 reste un A3). Le texte devient une image.
      onProgress(i, n, etape) : etape 1 = page i sur n, 2 = reprise i
      sur n, 3 = assemblage ; renvoyer false arrete tout.
      Renvoie { blob, octets, pages, detail }. Toute erreur porte un
@@ -26588,95 +26551,13 @@ function s33JsArg(v) {
     };
   };
 
-  // Fenetre de choix. Renvoie le File a envoyer, ou null si annule.
-  window.s33ChoisirCompressionPdf = function(file) {
-    return new Promise(function(resolve) {
-      const trop = file.size > S33_MAX_PDF_BYTES;
-      const ov = document.createElement('div');
-      ov.style.cssText = 'position:fixed;inset:0;z-index:9999;background:rgba(0,0,0,.55);display:flex;align-items:center;justify-content:center;padding:18px;';
-      const fermer = function(val) { try { ov.remove(); } catch(_) {} resolve(val); };
-      ov.innerHTML =
-        '<div style="background:var(--surface);border-radius:16px;padding:22px;max-width:420px;width:100%;" onclick="event.stopPropagation()">' +
-          '<div style="font-size:16px;font-weight:800;color:var(--text);">PDF volumineux</div>' +
-          '<div id="s33cp-msg" style="font-size:13px;color:var(--text-dim);margin-top:6px;line-height:1.5;">' +
-            'Ce PDF fait <b>' + formatSize(file.size) + '</b>' +
-            (trop ? ' — la limite est ' + formatSize(S33_MAX_PDF_BYTES) + '.' : '.') +
-            '<br>Calcul des versions allégées…' +
-          '</div>' +
-          '<div id="s33cp-prog" style="margin-top:12px;height:4px;background:var(--surface3);border-radius:2px;overflow:hidden;">' +
-            '<div id="s33cp-bar" style="height:100%;width:0;background:var(--gold);transition:width .2s;"></div></div>' +
-          '<div id="s33cp-choix" style="margin-top:16px;display:flex;flex-direction:column;gap:8px;"></div>' +
-          '<div style="font-size:11px;color:var(--text-faint);margin-top:12px;line-height:1.5;">' +
-            'Le texte du PDF devient une image : il ne sera plus sélectionnable ni cherchable.</div>' +
-          '<button id="s33cp-annuler" style="margin-top:14px;width:100%;padding:10px;background:none;border:1px solid var(--border);border-radius:99px;font-family:inherit;font-size:13px;color:var(--text-dim);cursor:pointer;">Annuler</button>' +
-        '</div>';
-      ov.addEventListener('click', function(e) { if (e.target === ov) fermer(null); });
-      document.body.appendChild(ov);
-      ov.querySelector('#s33cp-annuler').onclick = function() { fermer(null); };
-
-      const msg = ov.querySelector('#s33cp-msg');
-      const bar = ov.querySelector('#s33cp-bar');
-      const choix = ov.querySelector('#s33cp-choix');
-
-      (async function() {
-        const faits = {};
-        try {
-          const noms = ['ecran', 'plan'];
-          for (let k = 0; k < noms.length; k++) {
-            const nom = noms[k];
-            faits[nom] = await window.s33CompresserPdf(file, nom, function(i, n) {
-              const pct = Math.round(((k * n + i) / (noms.length * n)) * 100);
-              bar.style.width = pct + '%';
-              msg.innerHTML = 'Ce PDF fait <b>' + formatSize(file.size) + '</b>.<br>' +
-                S33_PDF_PRESETS[nom].libelle + ' — page ' + i + ' sur ' + n + '…';
-            });
-          }
-        } catch(e) {
-          msg.innerHTML = '<span style="color:var(--red);">' + escHTML(e.message || 'Compression impossible') + '</span>';
-          bar.parentElement.style.display = 'none';
-          return;
-        }
-        bar.parentElement.style.display = 'none';
-        msg.innerHTML = 'Ce PDF fait <b>' + formatSize(file.size) + '</b>' +
-          (trop ? ' — la limite est ' + formatSize(S33_MAX_PDF_BYTES) + '.' : '.');
-
-        const bouton = function(nom) {
-          const r = faits[nom];
-          const p = S33_PDF_PRESETS[nom];
-          if (!r) {
-            return '<div style="padding:11px 14px;border:1px dashed var(--border);border-radius:12px;font-size:12.5px;color:var(--text-faint);">' +
-              p.libelle + ' — aucun gain sur ce fichier</div>';
-          }
-          const passe = r.octets <= S33_MAX_PDF_BYTES;
-          return '<button data-preset="' + nom + '"' + (passe ? '' : ' disabled') + ' style="width:100%;text-align:left;padding:12px 14px;border-radius:12px;border:1px solid ' + (passe ? 'var(--gold)' : 'var(--border)') + ';background:' + (passe ? 'rgba(201,168,76,.08)' : 'var(--surface2)') + ';font-family:inherit;cursor:' + (passe ? 'pointer' : 'not-allowed') + ';opacity:' + (passe ? '1' : '.55') + ';">' +
-            '<div style="font-size:13.5px;font-weight:700;color:var(--text);">' + p.libelle + ' — ' + formatSize(r.octets) + '</div>' +
-            '<div style="font-size:11px;color:var(--text-faint);margin-top:2px;">' + p.pour + (passe ? '' : ' · encore au-dessus de la limite') + '</div>' +
-          '</button>';
-        };
-        let html = bouton('ecran') + bouton('plan');
-        html += '<button data-preset="original"' + (trop ? ' disabled' : '') + ' style="width:100%;text-align:left;padding:12px 14px;border-radius:12px;border:1px solid var(--border);background:var(--surface2);font-family:inherit;cursor:' + (trop ? 'not-allowed' : 'pointer') + ';opacity:' + (trop ? '.55' : '1') + ';">' +
-          '<div style="font-size:13.5px;font-weight:700;color:var(--text);">Garder l\'original — ' + formatSize(file.size) + '</div>' +
-          '<div style="font-size:11px;color:var(--text-faint);margin-top:2px;">' + (trop ? 'impossible : au-dessus de la limite' : 'aucune perte de qualité') + '</div>' +
-        '</button>';
-        choix.innerHTML = html;
-
-        Array.prototype.forEach.call(choix.querySelectorAll('button[data-preset]'), function(b) {
-          b.onclick = function() {
-            const nom = b.getAttribute('data-preset');
-            if (nom === 'original') return fermer(file);
-            const r = faits[nom];
-            if (!r) return;
-            const base = file.name.replace(/\.pdf$/i, '');
-            fermer(new File([r.blob], base + ' (compresse).pdf', { type: 'application/pdf' }));
-          };
-        });
-      })();
-    });
-  };
-
-  // Un PDF doit-il passer par la fenetre de choix ?
-  function s33PdfADecider(file) {
-    return file && file.type === 'application/pdf' && file.size > S33_PDF_OFFRE_BYTES;
+  // Le PDF a envoyer : lui-meme s'il tient dans le stockage, sinon sa copie
+  // compressee par l'app. Les erreurs de s33CompresserPdfSous remontent
+  // telles quelles : message lisible (e.s33), e.annule apres un arret.
+  async function s33PdfPourEnvoi(file, onProgress) {
+    if (file.size <= S33_STOCKAGE_MAX_OCTETS) return file;
+    const r = await window.s33CompresserPdfSous(file, S33_STOCKAGE_MAX_OCTETS, onProgress);
+    return new File([r.blob], file.name.replace(/\.pdf$/i, '') + ' (compressé).pdf', { type: 'application/pdf' });
   }
 
   // Vignette d'une vidéo : capture une image ~1 s après le début
@@ -26749,17 +26630,63 @@ function s33JsArg(v) {
       return;
     }
 
-    // PDF volumineux : on le compresse ICI, dans l'app. Avant, il fallait
-    // sortir, passer par un site de compression, et revenir.
-    if (s33PdfADecider(file)) {
-      const choisi = await window.s33ChoisirCompressionPdf(file);
-      input.value = '';
-      if (!choisi) return;              // annule
-      file = choisi;
+    const dzInner = document.getElementById('s33-dz-inner');
+    const btnSave = document.getElementById('s33-upload-save');
+    // Ce choix remplace le precedent : rien ne reste « pret » de l'ancien fichier
+    const jeton = (window._s33UploadJeton = {});
+    window._s33UploadData = null;
+    window._s33UploadBlob = null;
+    if (btnSave) { btnSave.disabled = true; btnSave.style.opacity = '.5'; }
+
+    // ── PDF : il part tel quel, tout de suite, sans rien demander. Au-dela de
+    // la limite du stockage, l'app le compresse elle-meme. Jamais de base64.
+    if (file.type === 'application/pdf') {
+      const origine = file;
+      input.value = '';                 // le meme fichier peut etre choisi de nouveau
+      // Autre fichier choisi ou fenetre fermee : ce qui suit ne compte plus
+      const actif = () => window._s33UploadJeton === jeton && !!document.getElementById('s33-upload-modal');
+      const attente = texte => {
+        dzInner.innerHTML = '<span class="mi mi-lg" style="color:var(--gold);">hourglass_top</span>' +
+          '<div style="margin-top:8px;font-size:13px;font-weight:700;color:var(--gold);">' + escHTML(texte) + '</div>';
+      };
+      try {
+        if (origine.size > S33_STOCKAGE_MAX_OCTETS) attente('Compression de ' + origine.name + '…');
+        file = await s33PdfPourEnvoi(origine, (i, n, etape) => {
+          if (!actif()) return false;
+          attente(etape === 3 ? 'Assemblage du PDF…' : etape === 2 ? 'Finition… ' + i + ' sur ' + n : 'Compression… page ' + i + ' sur ' + n);
+        });
+      } catch (e) {
+        if (!actif() || (e && e.annule)) return;
+        console.error('Compression document :', e);
+        const raison = (e && e.s33 && e.message) || 'Rechargez l\'app, puis réessayez.';
+        dzInner.innerHTML = '<span class="mi mi-lg" style="color:var(--red);">error</span>' +
+          '<div style="margin-top:8px;font-size:13px;font-weight:700;color:var(--red);">Non ajouté (' + formatSize(origine.size) + ')</div>' +
+          '<div style="font-size:12px;color:var(--red);margin-top:4px;line-height:1.4;">' + escHTML(raison) + '</div>' +
+          '<div style="font-size:11px;color:var(--text-faint);margin-top:8px;">Cliquez pour choisir un autre fichier</div>';
+        document.getElementById('s33-name-row').style.display = 'none';
+        toast('« ' + origine.name + ' » : compression impossible, le fichier n\'est pas ajouté. ' + raison);
+        return;
+      }
+      if (!actif()) return;
+      const compresse = file !== origine;
+      window._s33UploadBlob = file;
+      window._s33UploadMime = 'application/pdf';
+      window._s33UploadSize = formatSize(file.size);
+      window._s33UploadFileName = file.name;
+      const nomCourt = file.name.length > 34 ? file.name.slice(0, 31) + '...' : file.name;
+      dzInner.innerHTML =
+        '<span class="mi mi-lg" style="color:var(--gold);">picture_as_pdf</span>' +
+        '<div style="margin-top:8px;font-size:13px;font-weight:700;color:var(--text);">' + escHTML(nomCourt) + '</div>' +
+        '<div style="font-size:11px;color:var(--text-faint);margin-top:4px;">' +
+          (compresse ? formatSize(origine.size) + ' → ' + formatSize(file.size) + ' (compressé)' : formatSize(file.size)) + '</div>';
+      document.getElementById('s33-name-row').style.display = '';
+      document.getElementById('s33-upload-name').value = file.name.replace(/\.[^.]+$/, '');
+      if (btnSave) { btnSave.disabled = false; btnSave.style.opacity = '1'; }
+      if (compresse) toast('PDF compressé : ' + formatSize(origine.size) + ' → ' + formatSize(file.size));
+      return;
     }
 
-    const dzInner = document.getElementById('s33-dz-inner');
-
+    // ── Image : allegee, puis gardee en memoire jusqu'a « Enregistrer »
     const reader = new FileReader();
     reader.onload = e => {
       const rawData = e.target.result;
@@ -26771,6 +26698,8 @@ function s33JsArg(v) {
           s33StampChantier(data).then(d2 => finalize(d2, finalSize, true));
           return;
         }
+        if (window._s33UploadJeton !== jeton) return;      // un autre fichier a ete choisi entre-temps
+        window._s33UploadBlob = null;
         window._s33UploadData = data;
         // format reel du fichier envoye (une photo allegee devient un JPEG)
         window._s33UploadMime = (String(data).match(/^data:([^;,]+)/) || [])[1] || file.type;
@@ -26834,28 +26763,33 @@ function s33JsArg(v) {
 
     let ok = 0, fail = 0;
     const nonEnvoyes = [];   // noms des fichiers que la base n'a pas recus
+    const tropLourds = [];   // noms des fichiers que le stockage ne peut pas recevoir
     for (let i = 0; i < valid.length; i++) {
       let file = valid[i];
       setProgress(i, valid.length, file.name, 'lecture…');
       try {
-        // PDF volumineux : au lieu de l'ignorer en silence comme avant, on
-        // s'arrete sur ce fichier et on propose de le compresser.
-        if (s33PdfADecider(file)) {
-          setProgress(i, valid.length, file.name, 'PDF volumineux…');
-          const choisi = await window.s33ChoisirCompressionPdf(file);
-          if (!choisi) { fail++; continue; }        // annule : on passe au suivant
-          file = choisi;
-        }
-        if (file.type === 'application/pdf' && file.size > S33_MAX_PDF_BYTES) {
-          console.warn('PDF trop volumineux ignoré :', file.name, file.size);
-          fail++; continue;
+        // PDF : il part tel quel. Au-dela de la limite du stockage, l'app le
+        // compresse elle-meme, sans rien demander ; s'il ne peut pas l'etre,
+        // il est nomme dans le message final (avant : ignore en silence).
+        if (file.type === 'application/pdf' && file.size > S33_STOCKAGE_MAX_OCTETS) {
+          const nomPdf = file.name;
+          setProgress(i, valid.length, nomPdf, 'compression…');
+          try {
+            file = await s33PdfPourEnvoi(file, (a, b, etape) => {
+              setProgress(i, valid.length, nomPdf, etape === 1 ? 'compression, page ' + a + ' sur ' + b : 'compression…');
+            });
+          } catch (e) {
+            console.error('Compression document :', nomPdf, e);
+            fail++; tropLourds.push(nomPdf);
+            continue;
+          }
         }
 
         // ── Vidéos : envoi direct au Storage (jamais en base64, trop lourd) ──
         if (S33_VIDEO_TYPES.includes(file.type)) {
           if (file.size > S33_MAX_VIDEO_BYTES) {
-            toast('« ' + file.name + ' » dépasse 100 Mo — filmez plus court ou réduisez la qualité');
-            fail++; continue;
+            toast('« ' + file.name + ' » dépasse 49 Mo — filmez plus court ou réduisez la qualité');
+            fail++; tropLourds.push(file.name); continue;
           }
           setProgress(i, valid.length, file.name, 'vignette…');
           const vThumb = await s33VideoThumb(file);
@@ -26912,16 +26846,16 @@ function s33JsArg(v) {
           } else { fail++; nonEnvoyes.push(file.name); }
           continue;
         }
-        const rawData = await new Promise((res, rej) => {
-          const r = new FileReader();
-          r.onload = e => res(e.target.result);
-          r.onerror = rej;
-          r.readAsDataURL(file);
-        });
-        let data = rawData;
-        let finalBytes = file.size;
         const isImage = file.type !== 'application/pdf';
+        let data = null;                 // une image, en base64 ; un PDF n'y passe jamais
+        let finalBytes = file.size;
         if (isImage) {
+          const rawData = await new Promise((res, rej) => {
+            const r = new FileReader();
+            r.onload = e => res(e.target.result);
+            r.onerror = rej;
+            r.readAsDataURL(file);
+          });
           setProgress(i, valid.length, file.name, 'allègement…');
           const a = await s33AllegerPhoto(rawData, file.type);
           data = a.data; finalBytes = a.octets;
@@ -26934,12 +26868,18 @@ function s33JsArg(v) {
         const vignette = isImage ? await s33VignettePhoto(data) : null;
         setProgress(i, valid.length, file.name, 'envoi…');
         // Upload to Storage
-        const parts = data.split(',');
-        const mimeStr = (parts[0].match(/:(.*?);/) || [])[1] || file.type;
-        const binary = atob(parts[1]);
-        const arr = new Uint8Array(binary.length);
-        for (let j = 0; j < binary.length; j++) arr[j] = binary.charCodeAt(j);
-        const blob = new Blob([arr], { type: mimeStr });
+        let blob, mimeStr;
+        if (isImage) {
+          const parts = data.split(',');
+          mimeStr = (parts[0].match(/:(.*?);/) || [])[1] || file.type;
+          const binary = atob(parts[1]);
+          const arr = new Uint8Array(binary.length);
+          for (let j = 0; j < binary.length; j++) arr[j] = binary.charCodeAt(j);
+          blob = new Blob([arr], { type: mimeStr });
+        } else {
+          blob = file;                   // PDF : le fichier lui-meme, sans base64
+          mimeStr = 'application/pdf';
+        }
         const ext = mimeStr === 'application/pdf' ? '.pdf' : mimeStr === 'image/png' ? '.png' : '.jpg';
         const baseName = (file.name.replace(/\.[^.]+$/, '') || 'fichier');
         const safeName = baseName.replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 40);
@@ -27035,14 +26975,18 @@ function s33JsArg(v) {
       parts.push('non envoyé' + (nonEnvoyes.length > 1 ? 's' : '') + ' : ' +
         nonEnvoyes.slice(0, 3).join(', ') + (nonEnvoyes.length > 3 ? '…' : '') + ' — réessayez');
     }
-    if (fail > nonEnvoyes.length) parts.push((fail - nonEnvoyes.length) + ' échec(s)');
+    if (tropLourds.length) {
+      parts.push('trop lourd' + (tropLourds.length > 1 ? 's' : '') + ' (plus de 49 Mo) : ' +
+        tropLourds.slice(0, 3).join(', ') + (tropLourds.length > 3 ? '…' : ''));
+    }
+    if (fail > nonEnvoyes.length + tropLourds.length) parts.push((fail - nonEnvoyes.length - tropLourds.length) + ' échec(s)');
     if (rejected) parts.push(rejected + ' format(s) refusé(s)');
     toast(parts.join(' • '));
     renderDocsV2();
   }
 
   window.s33SaveUpload = async function() {
-    if (!window._s33UploadData || !window._s33UploadProjId) {
+    if ((!window._s33UploadData && !window._s33UploadBlob) || !window._s33UploadProjId) {
       toast('Sélectionnez un fichier d\'abord');
       return;
     }
@@ -27053,13 +26997,20 @@ function s33JsArg(v) {
     // ── 1. Try Supabase Storage upload (keeps DB row tiny) ──────────
     let storagePath = null;
     try {
-      const dataUrl = window._s33UploadData;
-      const parts   = dataUrl.split(',');
-      const mimeStr = (parts[0].match(/:(.*?);/) || [])[1] || (window._s33UploadMime || 'application/octet-stream');
-      const binary  = atob(parts[1]);
-      const arr     = new Uint8Array(binary.length);
-      for (let i = 0; i < binary.length; i++) arr[i] = binary.charCodeAt(i);
-      const blob    = new Blob([arr], { type: mimeStr });
+      let blob, mimeStr;
+      if (window._s33UploadBlob) {
+        // PDF : le fichier lui-meme, sans passer par du base64
+        blob = window._s33UploadBlob;
+        mimeStr = blob.type || window._s33UploadMime || 'application/pdf';
+      } else {
+        const dataUrl = window._s33UploadData;
+        const parts   = dataUrl.split(',');
+        mimeStr = (parts[0].match(/:(.*?);/) || [])[1] || (window._s33UploadMime || 'application/octet-stream');
+        const binary  = atob(parts[1]);
+        const arr     = new Uint8Array(binary.length);
+        for (let i = 0; i < binary.length; i++) arr[i] = binary.charCodeAt(i);
+        blob = new Blob([arr], { type: mimeStr });
+      }
 
       const ext      = mimeStr === 'application/pdf' ? '.pdf' : mimeStr === 'image/png' ? '.png' : '.jpg';
       const safeName = name.replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 40);
@@ -27172,6 +27123,9 @@ function s33JsArg(v) {
       localStorage.setItem('s33_db_media_cache', JSON.stringify(cacheItems));
     } catch(e) {}
 
+    // Le fichier est parti : la memoire est rendue (un PDF peut peser 49 Mo)
+    window._s33UploadBlob = null;
+    window._s33UploadData = null;
     document.getElementById('s33-upload-modal').remove();
     toast(storagePath
         ? '« ' + name + ' » ajouté ✓'
